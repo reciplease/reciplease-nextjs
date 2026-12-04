@@ -16,6 +16,10 @@ jest.mock('next/link', () => ({
   ),
 }));
 jest.mock('next-auth/react');
+jest.mock('@/components/GlobalSearch', () => ({
+  __esModule: true,
+  default: () => <button type="button" aria-label="Search" />,
+}));
 jest.mock('next/router', () => ({ useRouter: jest.fn() }));
 
 const useSession = require('next-auth/react').useSession as jest.Mock;
@@ -101,6 +105,18 @@ describe('Header', () => {
     useRouter.mockReturnValue({ pathname: '/recipes/[recipeId]' });
     render(<Header />);
     expect(screen.getByRole('link', { name: 'Recipes' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('offers global search alongside the nav', () => {
+    useSession.mockReturnValue({ data: { user: { handle: 'cook' } }, status: 'authenticated' });
+    render(<Header />);
+    expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
+  });
+
+  it('hides global search when signed out', () => {
+    useSession.mockReturnValue({ data: null, status: 'unauthenticated' });
+    render(<Header />);
+    expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
   });
 
   it('truncates the username rather than crowding the nav and settings', () => {

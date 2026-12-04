@@ -4,6 +4,8 @@ import { useActiveHouse, usePendingCapturedItemsCount } from '@/lib/houses';
 import { useRouter } from 'next/router';
 import { useSession } from 'next-auth/react';
 import { useAuthenticated } from '@/lib/useAuthenticated';
+import GlobalSearch from '@/components/GlobalSearch';
+import { CalendarIcon, CupboardIcon, RecipeBookIcon } from '@/components/icons/SectionIcons';
 
 // Hover/active use the secondary brand colour (navy) — the old near-white fill
 // was too bright against the dark UI.
@@ -13,58 +15,10 @@ const navLink =
 const navLinkActive =
   'shadow-[inset_0_-0.2rem_0_var(--color-highlight)]';
 
-const navIconProps = {
-  width: 20,
-  height: 20,
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 2,
-  strokeLinecap: 'round',
-  strokeLinejoin: 'round',
-  'aria-hidden': true,
-} as const;
-
-// The primary nav — inline at every size: icon-only on mobile, icon + label
-// from md up.
 const navItems = [
-  {
-    href: '/recipes',
-    label: 'Recipes',
-    // Open book
-    icon: (
-      <svg {...navIconProps}>
-        <path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z" />
-        <path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z" />
-      </svg>
-    ),
-  },
-  {
-    href: '/pantry',
-    label: 'Pantry',
-    // Cupboard: cabinet with two doors and knobs
-    icon: (
-      <svg {...navIconProps}>
-        <rect x="4" y="3" width="16" height="18" rx="1" />
-        <path d="M12 3v18" />
-        <path d="M9.5 11v2" />
-        <path d="M14.5 11v2" />
-      </svg>
-    ),
-  },
-  {
-    href: '/planner',
-    label: 'Planner',
-    // Calendar
-    icon: (
-      <svg {...navIconProps}>
-        <rect x="3" y="5" width="18" height="16" rx="2" />
-        <path d="M8 3v4" />
-        <path d="M16 3v4" />
-        <path d="M3 10h18" />
-      </svg>
-    ),
-  },
+  { href: '/recipes', label: 'Recipes', icon: <RecipeBookIcon /> },
+  { href: '/pantry', label: 'Pantry', icon: <CupboardIcon /> },
+  { href: '/planner', label: 'Planner', icon: <CalendarIcon /> },
 ];
 
 export default function Header() {
@@ -235,6 +189,7 @@ export default function Header() {
           forcing the bar wider; the icon links are `shrink-0` so the username
           always gives way first. */}
       <div className="ml-auto mr-8 flex min-w-0 items-center gap-3">
+        {showNav && <GlobalSearch />}
         {pendingCapturedLink}
         {authControls}
 

@@ -10,6 +10,8 @@ jest.mock('next/link', () => ({ children, href, className }: { children: React.R
   <a href={href} className={className}>{children}</a>
 ));
 jest.mock('@/components/Metadata', () => () => null);
+jest.mock('next/router', () => ({ useRouter: jest.fn() }));
+const useRouter = require('next/router').useRouter as jest.Mock;
 
 // The generated client (src/types/generated/client.ts) calls this mutator
 // directly rather than `fetch` — mocking it here keeps the generated request
@@ -71,7 +73,51 @@ const mockMeals: PlannedMeal[] = [
 ];
 
 describe('Planner', () => {
-  beforeEach(() => mockApiClientMutator.mockReset());
+  beforeEach(() => {
+    mockApiClientMutator.mockReset();
+    useRouter.mockReturnValue({ query: {}, isReady: true });
+  });
+
+  it('opens on the week given in the URL, so search results can link straight to a meal’s week', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-08-05T12:00:00Z'));
+    useRouter.mockReturnValue({ query: { week: '2026-06-03' }, isReady: true });
+    useSWR.mockReturnValue({ isLoading: false, data: wrap(mockMeals), error: undefined });
+    render(<Planner />);
+    jest.useRealTimers();
+
+    expect(screen.getByText('June 2026')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 4 }).map((el) => el.textContent)).toEqual([
+      'Leftover rice night',
+      'Dinner',
+    ]);
+    const key = resolveKey(useSWR.mock.calls[useSWR.mock.calls.length - 1][0]);
+    expect(key).toEqual(['/api/planned-meals', { start: '2026-06-01', end: '2026-07-05' }]);
+  });
+
+  it('jumps to the URL’s week when it arrives after the first render', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-08-05T12:00:00Z'));
+    useSWR.mockReturnValue({ isLoading: false, data: wrap(mockMeals), error: undefined });
+    const { rerender } = render(<Planner />);
+    expect(screen.getByText('August 2026')).toBeInTheDocument();
+
+    useRouter.mockReturnValue({ query: { week: '2026-06-05' }, isReady: true });
+    rerender(<Planner />);
+    jest.useRealTimers();
+
+    expect(screen.getByText('June 2026')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 4 })).toHaveLength(2);
+  });
+
+  it('ignores a malformed week in the URL', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-06-03T12:00:00Z'));
+    useRouter.mockReturnValue({ query: { week: 'next-tuesday' }, isReady: true });
+    useSWR.mockReturnValue({ isLoading: false, data: wrap(mockMeals), error: undefined });
+    render(<Planner />);
+    jest.useRealTimers();
+
+    expect(screen.getByText('June 2026')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 4 })).toHaveLength(2);
+  });
 
   it('shows loading state', () => {
     useSWR.mockReturnValue({ isLoading: true, data: undefined, error: undefined });

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import Metadata from '@/components/Metadata';
 import LoadingBox from '@/components/LoadingBox';
 import WeekCalendar from '@/components/planner/WeekCalendar';
@@ -11,9 +12,25 @@ import { shorten } from '@/lib/recipe-id';
 import { useFindPlannedMealsByDateRange, markPlannedMealEaten } from '@/types/generated/client';
 import { isSuccessResponse, describeErrorStatus } from '@/lib/apiClientMutator';
 
+function mondayOfRequestedWeek(week: unknown): string | undefined {
+  if (typeof week !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(week)) return undefined;
+  const [year, month, day] = week.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return toIsoDate(mondayOf(date));
+}
+
 export default function Planner() {
   const activeHouse = useActiveHouse();
-  const [selectedMonday, setSelectedMonday] = useState(() => toIsoDate(mondayOf(new Date())));
+  const { query } = useRouter();
+  const requestedMonday = mondayOfRequestedWeek(query.week);
+  const [selectedMonday, setSelectedMonday] = useState(() => requestedMonday ?? toIsoDate(mondayOf(new Date())));
+  const [appliedRequestedMonday, setAppliedRequestedMonday] = useState(requestedMonday);
+
+  if (requestedMonday && requestedMonday !== appliedRequestedMonday) {
+    setAppliedRequestedMonday(requestedMonday);
+    setSelectedMonday(requestedMonday);
+  }
   // The calendar's visible month grid — always a superset of the selected
   // week — reported by WeekCalendar so we can fetch enough data to outline
   // every planned day on screen, not just the selected week.
@@ -53,6 +70,7 @@ export default function Planner() {
         </div>
 
         <WeekCalendar
+          key={requestedMonday ?? 'current-week'}
           selectedMonday={selectedMonday}
           onSelect={setSelectedMonday}
           plannedDates={plannedDates}
