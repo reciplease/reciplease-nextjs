@@ -7,6 +7,7 @@ import WeekCalendar from '@/components/planner/WeekCalendar';
 import { useActiveHouse } from '@/lib/houses';
 import { formatDate } from '@/lib/formatDate';
 import { toPlannedMeal } from '@/lib/plannedMeals';
+import { describeScale } from '@/lib/scaling';
 import { addDays, mondayOf, toIsoDate } from '@/lib/week';
 import { shorten } from '@/lib/recipe-id';
 import { useFindPlannedMealsByDateRange, markPlannedMealEaten } from '@/types/generated/client';
@@ -111,6 +112,7 @@ function MealListItem({ meal, editable, onEaten }: { meal: PlannedMeal; editable
   const [markingEaten, setMarkingEaten] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hasAllocations = meal.items.some((item) => item.allocations.length > 0);
+  const scaleDescription = meal.recipe ? describeScale(meal) : null;
 
   async function handleMarkEaten() {
     setError(null);
@@ -153,6 +155,7 @@ function MealListItem({ meal, editable, onEaten }: { meal: PlannedMeal; editable
           )}
         </div>
       </div>
+      {scaleDescription && <p className="text-sm text-[#999] mt-1">Scaled: {scaleDescription}</p>}
       {meal.items.length > 0 && (
         <ul className="list-none p-0 mt-2 text-sm text-[#999] grid gap-0.5">
           {meal.items.map((item, itemIndex) => (

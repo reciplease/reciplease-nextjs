@@ -59,6 +59,26 @@ const meal: PlannedMeal = {
     { ingredient: { name: 'bread', measure: items.measureId ?? 'item', amount: 2 }, allocations: [{ pantryItemId: 'inv-1', amount: 2 }] },
   ],
   eatenAt: '2026-06-06T18:00:00Z',
+  scaleFactor: 1,
+};
+
+const scaledMeal: PlannedMeal = {
+  ...meal,
+  recipe: {
+    recipeId: 'recipe-1',
+    isPublic: false,
+    name: 'Toast',
+    description: '',
+    sourceUrl: '',
+    servings: 4,
+    method: { steps: [] },
+    ingredients: [],
+    updatedAt: '2026-06-06T18:00:00Z',
+    upvoteCount: 0,
+    upvotedByCurrentUser: false,
+  },
+  servings: 6,
+  scaleFactor: 1.5,
 };
 
 function mockMealSWR(result: { isLoading: boolean; data: PlannedMeal | undefined; error: Error | undefined }) {
@@ -129,6 +149,21 @@ describe('EditPlannedMeal page', () => {
       );
       expect(push).toHaveBeenCalledWith('/planner');
     });
+  });
+
+  it('keeps the stored servings and scale factor when saving an unrelated change', async () => {
+    mockMealSWR({ isLoading: false, data: scaledMeal, error: undefined });
+    mockApiClientMutator.mockResolvedValue({ data: scaledMeal, status: 200, headers: new Headers() });
+    render(<EditPlannedMeal />);
+
+    fireEvent.change(screen.getByLabelText('Meal name'), { target: { value: 'Supper' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/planner'));
+    const [, options] = mockApiClientMutator.mock.calls.find(([, o]) => o?.method === 'PUT')!;
+    const body = JSON.parse(options.body);
+    expect(body.servings).toBe(6);
+    expect(body.scaleFactor).toBe(1.5);
   });
 
   it('shows an error message when save fails', async () => {

@@ -60,6 +60,7 @@ const mockMeals: PlannedMeal[] = [
       { ingredient: { name: 'butter', measure: 'g' as MeasureId, amount: 15 }, allocations: [] },
     ],
     eatenAt: '',
+    scaleFactor: 1,
   },
   {
     plannedMealId: MEAL_2_ID,
@@ -69,8 +70,35 @@ const mockMeals: PlannedMeal[] = [
     date: '2026-06-05',
     items: [],
     eatenAt: '',
+    scaleFactor: 1,
   },
 ];
+
+const scaledMeal = {
+  plannedMealId: '333333333333333333333333',
+  houseId: 'h1',
+  name: 'Lasagna night',
+  date: '2026-06-04',
+  recipe: {
+    recipeId: 'recipe-1',
+    isPublic: false,
+    name: 'Lasagna',
+    description: '',
+    sourceUrl: '',
+    servings: 4,
+    method: { steps: [] },
+    ingredients: [],
+    updatedAt: '2026-06-06T18:00:00Z',
+    upvoteCount: 0,
+    upvotedByCurrentUser: false,
+  },
+  items: [
+    { ingredient: { name: 'pasta', measure: 'g', amount: 300 }, allocations: [] },
+  ],
+  eatenAt: '',
+  servings: 6,
+  scaleFactor: 1.5,
+};
 
 describe('Planner', () => {
   beforeEach(() => {
@@ -117,6 +145,25 @@ describe('Planner', () => {
 
     expect(screen.getByText('June 2026')).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 4 })).toHaveLength(2);
+  });
+
+  it('shows the scaled servings and the scaled ingredient amounts of a planned recipe', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-06-03T12:00:00Z'));
+    useSWR.mockReturnValue({ isLoading: false, data: wrap([scaledMeal]), error: undefined });
+    render(<Planner />);
+    jest.useRealTimers();
+
+    expect(screen.getByText('Scaled: 6 servings (×1.5)')).toBeInTheDocument();
+    expect(screen.getByText(/300 g pasta/)).toBeInTheDocument();
+  });
+
+  it('shows no scaling note for an unscaled meal', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-06-03T12:00:00Z'));
+    useSWR.mockReturnValue({ isLoading: false, data: wrap(mockMeals), error: undefined });
+    render(<Planner />);
+    jest.useRealTimers();
+
+    expect(screen.queryByText(/Scaled:/)).not.toBeInTheDocument();
   });
 
   it('shows loading state', () => {
