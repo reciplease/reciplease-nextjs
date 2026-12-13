@@ -53,6 +53,8 @@ export default function EditPlannedMeal() {
       recipeId: values.recipeId || undefined,
       name: values.name,
       date: values.date,
+      servings: values.servings,
+      scaleFactor: values.scaleFactor,
       items,
     });
     if (!isSuccessResponse(result)) {
@@ -116,6 +118,8 @@ export default function EditPlannedMeal() {
             name: meal.name,
             date: meal.date,
             recipeId: meal.recipe?.recipeId ?? '',
+            servings: meal.servings,
+            scaleFactor: meal.scaleFactor,
             items: meal.items.map((item) => ({
               name: item.ingredient.name,
               measureId: item.ingredient.measure,

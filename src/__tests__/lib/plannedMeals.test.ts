@@ -12,6 +12,7 @@ const basePlannedMeal: BackendPlannedMeal = {
   date: '2026-10-28',
   items: [],
   eatenAt: '2026-10-28T19:00:00.000Z',
+  scaleFactor: 1,
 };
 
 describe('toPlannedMeal', () => {

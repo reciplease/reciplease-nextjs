@@ -21,6 +21,8 @@ export default function NewPlannedMeal() {
       recipeId: values.recipeId || undefined,
       name: values.name,
       date: values.date,
+      servings: values.servings,
+      scaleFactor: values.scaleFactor,
       items,
     });
     if (!isSuccessResponse(result)) {

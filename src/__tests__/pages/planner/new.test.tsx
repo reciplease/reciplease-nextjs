@@ -57,6 +57,15 @@ const mockRecipe: Recipe = {
   upvotedByCurrentUser: false,
 };
 
+const servingsRecipe: Recipe = {
+  ...mockRecipe,
+  recipeId: 'recipe-2',
+  recipeShortId: 'r2',
+  name: 'Bread pudding',
+  servings: 4,
+  ingredients: [{ name: 'bread', measure: items.measureId ?? 'item', amount: 2 }],
+};
+
 const mockPantryItem: PantryItem = {
   uuid: 'inv-1',
   name: 'Bread',
@@ -78,7 +87,7 @@ describe('NewPlannedMeal', () => {
     useSWR.mockImplementation((key: unknown) => {
       const k = resolveKey(key);
       const url = Array.isArray(k) ? k[0] : k;
-      if (url === '/api/recipes') return { data: wrap([mockRecipe]) };
+      if (url === '/api/recipes') return { data: wrap([mockRecipe, servingsRecipe]) };
       if (url === '/api/pantry') return { data: wrap([mockPantryItem]) };
       if (url === '/api/measures') return { data: [grams, items] };
       return { data: undefined };
@@ -114,6 +123,109 @@ describe('NewPlannedMeal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Load ingredients' }));
 
     expect(screen.getByLabelText('Ingredient name')).toHaveValue('bread');
+  });
+
+  it('defaults servings to the recipe servings and scales loaded ingredients to the chosen servings', () => {
+    render(<NewPlannedMeal />);
+    fireEvent.change(screen.getByLabelText('Recipe'), { target: { value: 'recipe-2' } });
+    expect(screen.getByLabelText('Servings')).toHaveValue(4);
+
+    fireEvent.change(screen.getByLabelText('Servings'), { target: { value: '6' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load ingredients' }));
+
+    expect(screen.getByLabelText('Amount')).toHaveValue(3);
+  });
+
+  it('rescales untouched recipe ingredients when the servings change afterwards', () => {
+    render(<NewPlannedMeal />);
+    fireEvent.change(screen.getByLabelText('Recipe'), { target: { value: 'recipe-2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load ingredients' }));
+    expect(screen.getByLabelText('Amount')).toHaveValue(2);
+
+    fireEvent.change(screen.getByLabelText('Servings'), { target: { value: '8' } });
+
+    expect(screen.getByLabelText('Amount')).toHaveValue(4);
+  });
+
+  it('leaves a manually edited amount alone when the servings change', () => {
+    render(<NewPlannedMeal />);
+    fireEvent.change(screen.getByLabelText('Recipe'), { target: { value: 'recipe-2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load ingredients' }));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '5' } });
+
+    fireEvent.change(screen.getByLabelText('Servings'), { target: { value: '8' } });
+
+    expect(screen.getByLabelText('Amount')).toHaveValue(5);
+  });
+
+  it('offers a scale factor for a recipe without servings', () => {
+    render(<NewPlannedMeal />);
+    fireEvent.change(screen.getByLabelText('Recipe'), { target: { value: 'recipe-1' } });
+    expect(screen.queryByLabelText('Servings')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Scale'), { target: { value: '0.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load ingredients' }));
+
+    expect(screen.getByLabelText('Amount')).toHaveValue(1);
+  });
+
+  it('submits servings and the derived scale factor with the scaled amounts', async () => {
+    mockApiClientMutator.mockResolvedValue({ data: {}, status: 200, headers: new Headers() });
+
+    render(<NewPlannedMeal />);
+    fireEvent.change(screen.getByLabelText('Meal name'), { target: { value: 'Dinner' } });
+    fireEvent.change(screen.getByLabelText('Recipe'), { target: { value: 'recipe-2' } });
+    fireEvent.change(screen.getByLabelText('Servings'), { target: { value: '6' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load ingredients' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Plan meal' }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/planner'));
+    const [, options] = mockApiClientMutator.mock.calls.find(([, o]) => o?.method === 'POST')!;
+    const body = JSON.parse(options.body);
+    expect(body.servings).toBe(6);
+    expect(body.scaleFactor).toBe(1.5);
+    expect(body.items[0].ingredient.amount).toBe(3);
+  });
+
+  it('submits only a scale factor for a recipe without servings', async () => {
+    mockApiClientMutator.mockResolvedValue({ data: {}, status: 200, headers: new Headers() });
+
+    render(<NewPlannedMeal />);
+    fireEvent.change(screen.getByLabelText('Meal name'), { target: { value: 'Dinner' } });
+    fireEvent.change(screen.getByLabelText('Recipe'), { target: { value: 'recipe-1' } });
+    fireEvent.change(screen.getByLabelText('Scale'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Plan meal' }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/planner'));
+    const [, options] = mockApiClientMutator.mock.calls.find(([, o]) => o?.method === 'POST')!;
+    const body = JSON.parse(options.body);
+    expect(body.servings).toBeUndefined();
+    expect(body.scaleFactor).toBe(2);
+  });
+
+  it('sends no scaling when no recipe is chosen', async () => {
+    mockApiClientMutator.mockResolvedValue({ data: {}, status: 200, headers: new Headers() });
+
+    render(<NewPlannedMeal />);
+    fireEvent.change(screen.getByLabelText('Meal name'), { target: { value: 'Dinner' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Plan meal' }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/planner'));
+    const [, options] = mockApiClientMutator.mock.calls.find(([, o]) => o?.method === 'POST')!;
+    const body = JSON.parse(options.body);
+    expect(body.servings).toBeUndefined();
+    expect(body.scaleFactor).toBeUndefined();
+  });
+
+  it('blocks submit when the scale is not a positive number', async () => {
+    render(<NewPlannedMeal />);
+    fireEvent.change(screen.getByLabelText('Meal name'), { target: { value: 'Dinner' } });
+    fireEvent.change(screen.getByLabelText('Recipe'), { target: { value: 'recipe-1' } });
+    fireEvent.change(screen.getByLabelText('Scale'), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Plan meal' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter servings or a scale greater than 0.');
+    expect(mockApiClientMutator).not.toHaveBeenCalled();
   });
 
   it('submits the plan request and redirects to the planner', async () => {

@@ -7,11 +7,14 @@ import { toRecipe } from '@/lib/recipes';
 import { PlanMealBody } from '@/types/generated/zod';
 import { useFindAllRecipes, useFindAllPantryItems, useSuggestPantryItemsForPlannedMeal } from '@/types/generated/client';
 import { isSuccessResponse } from '@/lib/apiClientMutator';
+import { scaleAmount, scaleFactorForServings, UNSCALED } from '@/lib/scaling';
 
 const plannedMealFormSchema = z.object({
   name: PlanMealBody.shape.name,
   date: PlanMealBody.shape.date,
   recipeId: z.string().optional(),
+  servings: z.number().int('Servings must be a whole number.').positive('Enter servings greater than 0.').optional(),
+  scaleFactor: z.number().positive('Enter a scale greater than 0.').optional(),
   items: z.array(
     z.object({
       name: z.string(),
@@ -41,6 +44,7 @@ type RowState = {
   name: string;
   measureId: MeasureId;
   amount: string;
+  baseAmount?: number;
   allocations: AllocationRow[];
 };
 
@@ -55,10 +59,23 @@ export type PlannedMealFormValues = {
   name: string;
   date: string;
   recipeId: string;
+  servings?: number;
+  scaleFactor?: number;
   items: PlannedMealFormItem[];
 };
 
 export type PlannedMealFormInitial = PlannedMealFormValues;
+
+function positiveNumber(input: string): number | null {
+  const value = parseFloat(input);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function resolveScaleFactor(recipeServings: number | null, servingsInput: string, factorInput: string): number | null {
+  if (recipeServings === null) return positiveNumber(factorInput);
+  const servings = positiveNumber(servingsInput);
+  return servings === null ? null : scaleFactorForServings(servings, recipeServings);
+}
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -333,6 +350,42 @@ export default function PlannedMealForm({ initial, submitLabel, excludeMealId, o
   const [recipeId, setRecipeId] = useState(initial?.recipeId ?? '');
   const [rows, setRows] = useState<RowState[]>(() => (initial?.items.length ? itemsToRows(initial.items) : []));
   const nextKey = useRef(rows.length);
+  const [servingsInput, setServingsInput] = useState<string | null>(
+    initial?.servings === undefined ? null : String(initial.servings)
+  );
+  const [factorInput, setFactorInput] = useState(String(initial?.scaleFactor ?? UNSCALED));
+
+  const selectedRecipe = recipes?.find((r) => r.recipeId === recipeId);
+  const recipeServings = selectedRecipe?.servings ?? null;
+  const servingsValue = servingsInput ?? (recipeServings === null ? '' : String(recipeServings));
+  const scaleFactor = resolveScaleFactor(recipeServings, servingsValue, factorInput);
+
+  function rescaleRecipeRows(from: number | null, to: number | null) {
+    if (from === null || to === null) return;
+    setRows((prev) =>
+      prev.map((row) =>
+        row.baseAmount !== undefined && row.amount === String(scaleAmount(row.baseAmount, from))
+          ? { ...row, amount: String(scaleAmount(row.baseAmount, to)) }
+          : row
+      )
+    );
+  }
+
+  function changeServings(value: string) {
+    setServingsInput(value);
+    rescaleRecipeRows(scaleFactor, resolveScaleFactor(recipeServings, value, factorInput));
+  }
+
+  function changeFactor(value: string) {
+    setFactorInput(value);
+    rescaleRecipeRows(scaleFactor, resolveScaleFactor(recipeServings, servingsValue, value));
+  }
+
+  function changeRecipe(newRecipeId: string) {
+    setRecipeId(newRecipeId);
+    setServingsInput(null);
+    setFactorInput(String(UNSCALED));
+  }
 
   const [newIngredientName, setNewIngredientName] = useState('');
   const [newIngredientMeasure, setNewIngredientMeasure] = useState<MeasureId>('' as MeasureId);
@@ -347,7 +400,7 @@ export default function PlannedMealForm({ initial, submitLabel, excludeMealId, o
   }
 
   function loadIngredientsFromRecipe() {
-    const recipe = recipes?.find((r) => r.recipeId === recipeId);
+    const recipe = selectedRecipe;
     if (!recipe) return;
     const existingNames = new Set(rows.map((r) => r.name.toLowerCase()));
     const newRows: RowState[] = recipe.ingredients
@@ -356,7 +409,8 @@ export default function PlannedMealForm({ initial, submitLabel, excludeMealId, o
         key: nextKey.current++,
         name: ingredient.name,
         measureId: ingredient.measure,
-        amount: String(ingredient.amount),
+        amount: String(scaleAmount(ingredient.amount, scaleFactor ?? UNSCALED)),
+        baseAmount: ingredient.amount,
         allocations: [],
       }));
     setRows((prev) => [...prev, ...newRows]);
@@ -378,10 +432,18 @@ export default function PlannedMealForm({ initial, submitLabel, excludeMealId, o
   const [error, handleSubmit, submitting] = useActionState(async (): Promise<string | null> => {
     const filledRows = rows.filter((r) => r.name.trim());
 
+    if (recipeId && scaleFactor === null) {
+      return 'Enter servings or a scale greater than 0.';
+    }
+
+    const includeServings = recipeServings !== null || servingsInput !== null;
+
     const result = plannedMealFormSchema.safeParse({
       name: name.trim(),
       date,
       recipeId,
+      servings: recipeId && includeServings ? parseFloat(servingsValue) : undefined,
+      scaleFactor: recipeId ? (scaleFactor ?? undefined) : undefined,
       items: filledRows.map((row) => ({
         name: row.name.trim(),
         measureId: row.measureId || measures[0]?.measureId || '',
@@ -408,6 +470,8 @@ export default function PlannedMealForm({ initial, submitLabel, excludeMealId, o
         name: result.data.name,
         date: result.data.date,
         recipeId: result.data.recipeId ?? '',
+        servings: result.data.servings,
+        scaleFactor: result.data.scaleFactor,
         items,
       });
 
@@ -448,7 +512,7 @@ export default function PlannedMealForm({ initial, submitLabel, excludeMealId, o
           <select
             aria-label="Recipe"
             value={recipeId}
-            onChange={(e) => setRecipeId(e.target.value)}
+            onChange={(e) => changeRecipe(e.target.value)}
             className="field w-full sm:flex-1 min-w-0"
           >
             <option value="">— no recipe —</option>
@@ -456,6 +520,35 @@ export default function PlannedMealForm({ initial, submitLabel, excludeMealId, o
               <option key={recipe.recipeId} value={recipe.recipeId}>{recipe.name}</option>
             ))}
           </select>
+          {recipeId && recipeServings !== null && (
+            <div className="flex items-center gap-2 text-sm shrink-0">
+              <span aria-hidden="true">Servings</span>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                aria-label="Servings"
+                value={servingsValue}
+                onChange={(e) => changeServings(e.target.value)}
+                className="field w-20"
+              />
+              <span className="text-[#999]">recipe makes {recipeServings}</span>
+            </div>
+          )}
+          {recipeId && recipeServings === null && (
+            <div className="flex items-center gap-2 text-sm shrink-0">
+              <span aria-hidden="true">Scale ×</span>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                aria-label="Scale"
+                value={factorInput}
+                onChange={(e) => changeFactor(e.target.value)}
+                className="field w-20"
+              />
+            </div>
+          )}
           <button type="button" onClick={loadIngredientsFromRecipe} disabled={!recipeId} className="shrink-0">
             Load ingredients
           </button>
