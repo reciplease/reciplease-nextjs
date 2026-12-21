@@ -141,10 +141,10 @@ describe('ProcessDetailPage', () => {
     await waitFor(() => expect(suggestItemFromBarcode).toHaveBeenCalledWith('9998887776665'));
   });
 
-  it('uses legacyBarcode directly for items captured before the photo-based flow, without attempting to decode', async () => {
-    setup({ uuid: 'p2', legacyBarcode: '5012345678900', expirationImage: 'ZXhw', updatedAt: '2024-01-01T00:00:00Z' });
+  it('uses the captured barcode directly without attempting to decode a photo', async () => {
+    setup({ uuid: 'p2', barcode: '5012345678900', expirationImage: 'ZXhw', updatedAt: '2024-01-01T00:00:00Z' });
 
-    expect(screen.getByText('5012345678900')).toBeInTheDocument();
+    expect(screen.getAllByText('5012345678900').length).toBeGreaterThan(0);
     expect(mockDecodeFromImageUrl).not.toHaveBeenCalled();
     await waitFor(() => expect(suggestItemFromBarcode).toHaveBeenCalledWith('5012345678900'));
   });
@@ -242,6 +242,47 @@ describe('ProcessDetailPage', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/pantry/shop/process'));
   });
 
+  it('prefills expiration and measure+amount from a READY suggestion without overriding edits', async () => {
+    // Render first with a PENDING suggestion, let the user edit, then flip to READY.
+    let current: PendingPantryItem = {
+      ...pendingItem,
+      barcode: '1234567890123',
+      suggestion: { status: 'PENDING', expiration: null, measure: null, amount: null },
+    };
+    useSWR.mockImplementation((key: unknown) =>
+      resolveKey(key) === '/api/measures'
+        ? { data: mockMeasures, isLoading: false, mutate: jest.fn() }
+        : { data: { data: current, status: 200, headers: new Headers() }, isLoading: false, mutate: jest.fn() },
+    );
+    const { rerender } = render(<ProcessDetailPage />);
+
+    expect(screen.getByText(/Reading the photo/)).toBeInTheDocument();
+
+    // User edits expiration before suggestion arrives.
+    enterExpirationDate('01', '01', '2030');
+
+    current = {
+      ...current,
+      suggestion: { status: 'READY', expiration: '2027-06-01', measure: 'g', amount: 500 },
+    };
+    rerender(<ProcessDetailPage />);
+
+    await waitFor(() => expect(screen.getByText('gram / grams')).toBeInTheDocument());
+    // Amount prefilled (user hadn't typed one).
+    expect(screen.getByLabelText(/Amount/)).toHaveValue(500);
+    // Expiration NOT overridden because the user edited it.
+    expect(screen.getByLabelText('Year')).toHaveValue('2030');
+    expect(screen.getAllByText(/Read from the photo/).length).toBeGreaterThan(0);
+  });
+
+  it('does not prefill when suggestion is FAILED or null', async () => {
+    setup({ ...pendingItem, barcode: '1234567890123', suggestion: { status: 'FAILED', expiration: '2027-06-01', measure: 'g', amount: 500 } });
+    await waitFor(() => expect(suggestItemFromBarcode).toHaveBeenCalled());
+    // No prefill applied.
+    expect(screen.queryByText(/Read from the photo/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Amount/)).toHaveValue(null);
+  });
+
   it('shows a not-found state when the pending item is gone', () => {
     useSWR.mockImplementation((key: unknown) =>
       resolveKey(key) === '/api/measures'
@@ -255,5 +296,29 @@ describe('ProcessDetailPage', () => {
       'href',
       '/pantry/shop/process',
     );
+  });
+
+  it('polls while suggestion is PENDING and stops on READY', async () => {
+    // Capture the SWR config passed for the pending-item hook.
+    const configs: any[] = [];
+    useSWR.mockImplementation((key: unknown, _fn: any, config: any) => {
+      if (resolveKey(key) !== '/api/measures') configs.push(config);
+      return resolveKey(key) === '/api/measures'
+        ? { data: mockMeasures, isLoading: false, mutate: jest.fn() }
+        : {
+            data: { data: { ...pendingItem, barcode: '123', suggestion: { status: 'PENDING', expiration: null, measure: null, amount: null } }, status: 200, headers: new Headers() },
+            isLoading: false,
+            mutate: jest.fn(),
+          };
+    });
+    render(<ProcessDetailPage />);
+    const config = configs.find((c) => c && typeof c.refreshInterval === 'function');
+    expect(config).toBeTruthy();
+    const pendingLatest = { data: { suggestion: { status: 'PENDING' } }, status: 200, headers: new Headers() };
+    const readyLatest = { data: { suggestion: { status: 'READY' } }, status: 200, headers: new Headers() };
+    const failedLatest = { data: { suggestion: { status: 'FAILED' } }, status: 200, headers: new Headers() };
+    expect(config.refreshInterval(pendingLatest)).toBe(2000);
+    expect(config.refreshInterval(readyLatest)).toBe(0);
+    expect(config.refreshInterval(failedLatest)).toBe(0);
   });
 });

@@ -61,7 +61,14 @@ export default function ProcessDetailPage() {
   const uuid = router.query.uuid as string | undefined;
   const activeHouse = useActiveHouse();
   const { data: pendingResponse, error, isLoading } = useFindPendingPantryItem(uuid as string, {
-    swr: { enabled: Boolean(uuid) && Boolean(activeHouse) },
+    swr: {
+      enabled: Boolean(uuid) && Boolean(activeHouse),
+      // Poll while the backend is asynchronously reading the photos; stop on READY/FAILED.
+      refreshInterval: (latest) => {
+        const item = latest && isSuccessResponse(latest) ? latest.data : undefined;
+        return item?.suggestion?.status === 'PENDING' ? 2000 : 0;
+      },
+    },
   });
   const pending = pendingResponse && isSuccessResponse(pendingResponse) ? pendingResponse.data : undefined;
   const pendingError = error || (pendingResponse && !isSuccessResponse(pendingResponse));
@@ -106,19 +113,17 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
   // or a manually taken one. Best-effort, like the single-item scan flow.
   const [image, setImage] = useState<string | null>(null);
 
-  // The barcode itself is decoded here, not during capture — this is where the
-  // shopper isn't rushing and a bad photo (blur, glare, bad framing) can be
-  // retaken or typed in manually instead. `null` = not decoded (yet, or ever);
-  // an explicit manual entry always wins once typed. Seeded from legacyBarcode
-  // for items captured before the photo-based flow existed — those never got
-  // a barcodeImage to decode, so there's nothing to run zxing against below.
-  const [decodedBarcode, setDecodedBarcode] = useState<string | null>(pending.legacyBarcode ?? null);
+  // The barcode may have been read live at capture time (pending.barcode). When it
+  // wasn't, decode the barcode photo here — not during capture — so a bad photo can
+  // be typed in manually instead. `null` = not decoded (yet, or ever); an explicit
+  // manual entry always wins once typed.
+  const [decodedBarcode, setDecodedBarcode] = useState<string | null>(pending.barcode ?? null);
   const [decodeFailed, setDecodeFailed] = useState(false);
   const [manualBarcode, setManualBarcode] = useState('');
   const barcode = manualBarcode.trim() || decodedBarcode || undefined;
 
   useEffect(() => {
-    if (!pending.barcodeImage) return;
+    if (pending.barcode || !pending.barcodeImage) return;
     let cancelled = false;
     import('@zxing/browser').then(({ BrowserMultiFormatReader }) =>
       new BrowserMultiFormatReader().decodeFromImageUrl(toDataUrl(pending.barcodeImage!)),
@@ -130,7 +135,7 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
         if (!cancelled) setDecodeFailed(true);
       });
     return () => { cancelled = true; };
-  }, [pending.barcodeImage]);
+  }, [pending.barcode, pending.barcodeImage]);
 
   // Suggest a name/measure from the barcode (prior pantry, then
   // OpenFoodFacts) — the capture loop deferred all lookups to here.
@@ -166,6 +171,41 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
   // derived rather than stored: it applies until the user explicitly picks one.
   const effectiveMeasure =
     measure ?? measures.find((m) => m.measureId === suggestedMeasureId) ?? null;
+
+  // Prefill from the backend's photo-reading suggestion once, without overriding edits.
+  const [prefilledSuggestion, setPrefilledSuggestion] = useState(false);
+  const [suggestionApplied, setSuggestionApplied] = useState<{ expiration: boolean; measure: boolean; amount: boolean }>({
+    expiration: false,
+    measure: false,
+    amount: false,
+  });
+  useEffect(() => {
+    if (prefilledSuggestion) return;
+    const suggestion = pending.suggestion;
+    if (!suggestion || suggestion.status !== 'READY') return;
+    let appliedExpiration = false;
+    let appliedMeasure = false;
+    let appliedAmount = false;
+    setExpiration((prior) => {
+      // Only prefill if the user hasn't changed the default (today).
+      if (prior !== toIsoDate(new Date()) || !suggestion.expiration) return prior;
+      appliedExpiration = true;
+      return suggestion.expiration;
+    });
+    if (suggestion.measure && !measure) {
+      const matched = measures.find((m) => m.measureId === suggestion.measure);
+      if (matched) {
+        setMeasure(matched);
+        appliedMeasure = true;
+      }
+    }
+    if (suggestion.amount != null && amount === '') {
+      setAmount(String(suggestion.amount));
+      appliedAmount = true;
+    }
+    setSuggestionApplied({ expiration: appliedExpiration, measure: appliedMeasure, amount: appliedAmount });
+    setPrefilledSuggestion(true);
+  }, [pending.suggestion, prefilledSuggestion, measures, measure, amount]);
 
   const missingFields = !name.trim() || !effectiveMeasure?.measureId || !amount || !expiration;
 
@@ -244,11 +284,17 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
           {decodedBarcode && !manualBarcode && <p className="font-mono text-xs text-zinc-400">{decodedBarcode}</p>}
         </div>
 
-        {pending.barcodeImage && (
+        {(pending.barcodeImage || pending.barcode) && (
           <div className="grid gap-3">
             <h4 className="text-sm font-semibold text-zinc-300">Barcode</h4>
-            <CapturedPhoto image={pending.barcodeImage} alt="Barcode photo" />
-            {decodeFailed && (
+            {pending.barcode && !manualBarcode && (
+              <p className="text-sm text-zinc-200">
+                <span className="text-zinc-400">Captured:</span>{' '}
+                <span className="font-mono">{pending.barcode}</span>
+              </p>
+            )}
+            {pending.barcodeImage && <CapturedPhoto image={pending.barcodeImage} alt="Barcode photo" />}
+            {decodeFailed && !pending.barcode && (
               <div className="grid gap-1.5">
                 <label htmlFor="process-manual-barcode" className="text-xs text-zinc-400">
                   Couldn&apos;t read the barcode automatically — enter it manually
@@ -259,7 +305,7 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
                   value={manualBarcode}
                   onChange={(e) => setManualBarcode(e.target.value)}
                   placeholder="e.g. 5012345678900"
-                  className="px-3 py-2 bg-zinc-800 border border-zinc-600 rounded-lg text-white focus:outline-none focus:border-highlight"
+                  className="w-full max-w-xs px-3 py-2 bg-zinc-800 border border-zinc-600 rounded-lg text-white focus:outline-none focus:border-highlight"
                 />
               </div>
             )}
@@ -268,6 +314,9 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
 
         <div className="grid gap-3">
           <h4 className="text-sm font-semibold text-zinc-300">Expiration date</h4>
+          {pending.suggestion?.status === 'PENDING' && (
+            <p className="text-xs text-zinc-400">Reading the photo…</p>
+          )}
           <CapturedPhoto image={pending.expirationImage} alt="Expiration photo" />
           <MdyDateInput
             idPrefix="process-expiration"
@@ -275,6 +324,9 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
             onChange={setExpiration}
             inputClassName="px-3 py-2 bg-zinc-800 border border-zinc-600 rounded-lg text-white focus:outline-none focus:border-highlight"
           />
+          {suggestionApplied.expiration && (
+            <p className="text-xs text-amber-300">Read from the photo — check it</p>
+          )}
         </div>
 
         <div className="grid gap-3">
@@ -287,6 +339,9 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
             amount={amount}
             onAmountChange={setAmount}
           />
+          {(suggestionApplied.measure || suggestionApplied.amount) && (
+            <p className="text-xs text-amber-300">Read from the photo — check it</p>
+          )}
         </div>
 
         <div className="grid gap-3">

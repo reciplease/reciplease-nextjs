@@ -32,7 +32,7 @@ describe('shopOutbox', () => {
   });
 
   it('round-trips a draft per house', async () => {
-    const draft = { barcodeImage: 'b', expirationImage: null, measureImage: 'm' };
+    const draft = { barcode: '12345', barcodeImage: 'b', expirationImage: null, measureImage: 'm' };
     await saveDraft('house-1', draft);
 
     expect(await loadDraft('house-1')).toEqual(draft);
@@ -40,9 +40,36 @@ describe('shopOutbox', () => {
   });
 
   it('saving an empty draft clears it', async () => {
-    await saveDraft('house-1', { barcodeImage: 'b', expirationImage: null, measureImage: null });
+    await saveDraft('house-1', { barcode: null, barcodeImage: 'b', expirationImage: null, measureImage: null });
     await saveDraft('house-1', EMPTY_DRAFT);
 
     expect(await loadDraft('house-1')).toEqual(EMPTY_DRAFT);
+  });
+
+  it('loads an old draft without a barcode field', async () => {
+    // Simulate a draft saved before barcode text existed.
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const opening = indexedDB.open('reciplease-shop', 1);
+      opening.onupgradeneeded = () => {
+        opening.result.createObjectStore('outbox', { keyPath: 'scanId' });
+        opening.result.createObjectStore('draft');
+      };
+      opening.onsuccess = () => resolve(opening.result);
+      opening.onerror = () => reject(opening.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('draft', 'readwrite');
+      tx.objectStore('draft').put({ barcodeImage: 'old', expirationImage: null, measureImage: null }, 'house-1');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+
+    expect(await loadDraft('house-1')).toEqual({
+      barcode: null,
+      barcodeImage: 'old',
+      expirationImage: null,
+      measureImage: null,
+    });
   });
 });

@@ -23,17 +23,16 @@ function PendingThumb({ image, label }: { image?: string; label: string }) {
 }
 
 // Barcode tile — a photo for anything captured with the current flow, or the
-// already-decoded number for items captured before that (see
-// PendingPantryItem.legacyBarcode on the backend); "No barcode photo" only
-// once neither is present.
+// already-decoded number captured live (or from before the photo-based flow);
+// "No barcode photo" only once neither is present.
 function BarcodeThumb({ item }: { item: PendingPantryItem }) {
   if (item.barcodeImage) {
     return <PendingThumb image={item.barcodeImage} label="barcode photo" />;
   }
-  if (item.legacyBarcode) {
+  if (item.barcode) {
     return (
       <div className="w-14 h-14 rounded bg-zinc-100 flex items-center justify-center text-[10px] text-zinc-700 text-center leading-tight px-0.5 font-mono break-all">
-        {item.legacyBarcode}
+        {item.barcode}
       </div>
     );
   }

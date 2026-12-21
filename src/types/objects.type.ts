@@ -28,16 +28,16 @@ declare global {
 
   // A shopping-trip capture (barcode photo + other photos) awaiting digitisation into
   // a PantryItem — every capture step is skippable, so all fields but the id are
-  // optional. The barcode itself isn't decoded until processing; only its photo is
-  // captured here. The images are base64 like PantryItem.image. `legacyBarcode` is a
-  // read-only leftover from before capture switched to photos — an already-decoded
-  // barcode on items captured before that change; never present on anything new.
-  // Omits the backend's `houseId` (unused by the UI).
+  // optional. The barcode text may be captured live in the browser; the barcode
+  // photo is a fallback that can still be decoded on the process page. The images
+  // are base64 like PantryItem.image. `suggestion` is an async LLM reading of the
+  // expiration/measure photos (PENDING -> READY/FAILED), or null when no job was
+  // requested. Omits the backend's `houseId` (unused by the UI).
   type PendingPantryItem = Omit<components['schemas']['PendingPantryItem'], 'houseId'>;
 
   type CreatePendingPantryItem = Pick<
-    components['schemas']['PendingPantryItem'],
-    'barcodeImage' | 'expirationImage' | 'measureImage'
+    components['schemas']['PendingPantryItemRequest'],
+    'barcode' | 'barcodeImage' | 'expirationImage' | 'measureImage'
   >;
 
   // Static reference data served from the backend (a Java enum). The short name

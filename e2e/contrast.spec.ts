@@ -120,7 +120,7 @@ const expiredPantryItem = {
 
 const pendingItems = [
   { uuid: 'pending-1', houseId: 'house-1', updatedAt: '2026-01-02T10:00:00.000Z' },
-  { uuid: 'pending-2', houseId: 'house-1', legacyBarcode: '5449000000996', updatedAt: '2026-01-02T11:00:00.000Z' },
+  { uuid: 'pending-2', houseId: 'house-1', barcode: '5449000000996', updatedAt: '2026-01-02T11:00:00.000Z' },
 ];
 
 const plannedMealId = 'cccccccccccccccccccccccc';

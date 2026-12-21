@@ -11,6 +11,17 @@ jest.mock('@/lib/imageCapture', () => ({
 }));
 jest.mock('swr');
 
+// The shop page dynamically imports the live scanner (browser-only ZXing).
+jest.mock('@/components/scanner/BarcodeScanner', () => {
+  return function MockBarcodeScanner({ active, onDetected }: { active: boolean; onDetected: (code: string) => void }) {
+    return active ? (
+      <button type="button" onClick={() => onDetected('0123456789012')}>
+        Mock scan
+      </button>
+    ) : null;
+  };
+});
+
 let mockHouse = { id: 'house-1', name: 'Home', role: 'OWNER' };
 jest.mock('@/lib/houses', () => ({
   useActiveHouse: () => mockHouse,
@@ -145,6 +156,34 @@ describe('ShopPage', () => {
     await waitFor(() => expect(postMessage).toHaveBeenCalledWith({ type: 'flush-shop' }));
     expect(registerSync).toHaveBeenCalledWith('shop-upload');
     expect(screen.getByText('1 item captured')).toBeInTheDocument();
+  });
+
+  it('scans a barcode live and stores the decoded text with the capture', async () => {
+    render(<ShopPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Scan barcode' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mock scan' }));
+
+    expect(screen.getByText('0123456789012')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Submit'));
+
+    await waitingBanner(/1 item saved on this device/);
+    const [stored] = await listCaptures('house-1');
+    expect(stored.barcode).toBe('0123456789012');
+  });
+
+  it('accepts a manually entered barcode and clears it after submit', async () => {
+    render(<ShopPage />);
+
+    fireEvent.change(screen.getByPlaceholderText('e.g. 5012345678900'), { target: { value: '999888777' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use barcode' }));
+    expect(screen.getByText('999888777')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Submit'));
+    await waitingBanner(/1 item saved on this device/);
+    const [stored] = await listCaptures('house-1');
+    expect(stored.barcode).toBe('999888777');
+    expect(screen.queryByText('999888777')).not.toBeInTheDocument();
   });
 
   it('submits with only some captures filled in — no validation blocks it', async () => {

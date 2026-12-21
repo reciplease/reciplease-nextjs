@@ -40,7 +40,7 @@ const pendingItems: PendingPantryItem[] = [
     updatedAt: '2026-08-17T10:15:00Z',
   },
   { uuid: 'p2', updatedAt: '' },
-  { uuid: 'p3', legacyBarcode: '5012345678900', updatedAt: '' },
+  { uuid: 'p3', barcode: '5012345678900', updatedAt: '' },
 ];
 
 describe('ProcessListPage', () => {
@@ -74,7 +74,7 @@ describe('ProcessListPage', () => {
     expect(screen.getAllByText('No barcode photo')).toHaveLength(1);
   });
 
-  it('shows the raw barcode number for an item captured before the photo-based flow', () => {
+  it('shows the raw barcode number for an item captured with a barcode value', () => {
     render(<ProcessListPage />);
 
     expect(screen.getByText('5012345678900')).toBeInTheDocument();

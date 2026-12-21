@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
+import dynamic from 'next/dynamic';
 import Metadata from '@/components/Metadata';
 import PhotoCaptureInput from '@/components/scanner/PhotoCaptureInput';
 import { useActiveHouse } from '@/lib/houses';
@@ -8,6 +9,8 @@ import { migrateFailedQueue } from '@/lib/shopFailedQueue';
 import { addCapture, EMPTY_DRAFT, listCaptures, loadDraft, saveDraft, type ShopDraft } from '@/lib/shopOutbox';
 import { useFindAllPendingPantryItems } from '@/types/generated/client';
 import { isSuccessResponse } from '@/lib/apiClientMutator';
+
+const BarcodeScanner = dynamic(() => import('@/components/scanner/BarcodeScanner'), { ssr: false });
 
 const UPLOAD_RETRY_MS = 15000;
 
@@ -40,8 +43,10 @@ export default function ShopPage() {
   const [draftHouseId, setDraftHouseId] = useState<string | null>(null);
   const [waitingCount, setWaitingCount] = useState(0);
   const [saveFailed, setSaveFailed] = useState(false);
-  const { barcodeImage, expirationImage, measureImage } = draft;
-  const capturePhoto = (field: keyof ShopDraft) => (image: string) =>
+  const [scanning, setScanning] = useState(false);
+  const [manualBarcode, setManualBarcode] = useState('');
+  const { barcode, barcodeImage, expirationImage, measureImage } = draft;
+  const capturePhoto = (field: 'barcodeImage' | 'expirationImage' | 'measureImage') => (image: string) =>
     setDraft((prior) => ({ ...prior, [field]: image }));
 
   const refreshWaiting = useCallback(async () => {
@@ -58,6 +63,7 @@ export default function ShopPage() {
         const stored = await loadDraft(houseId);
         if (cancelled) return;
         setDraft((prior) => ({
+          barcode: prior.barcode ?? stored.barcode,
           barcodeImage: prior.barcodeImage ?? stored.barcodeImage,
           expirationImage: prior.expirationImage ?? stored.expirationImage,
           measureImage: prior.measureImage ?? stored.measureImage,
@@ -103,13 +109,18 @@ export default function ShopPage() {
   async function handleSubmit() {
     if (!houseId || forbidden) return;
     const submitted = draft;
-    if (!barcodeImage && !expirationImage && !measureImage) return;
+    const trimmedBarcode = (barcode ?? '').trim();
+    const hasAnything = Boolean(trimmedBarcode || barcodeImage || expirationImage || measureImage);
+    if (!hasAnything) return;
     setDraft(EMPTY_DRAFT);
+    setManualBarcode('');
+    setScanning(false);
     try {
       await addCapture({
         scanId: crypto.randomUUID(),
         houseId,
         capturedAt: Date.now(),
+        ...(trimmedBarcode ? { barcode: trimmedBarcode } : {}),
         ...(barcodeImage ? { barcodeImage } : {}),
         ...(expirationImage ? { expirationImage } : {}),
         ...(measureImage ? { measureImage } : {}),
@@ -120,6 +131,11 @@ export default function ShopPage() {
       setDraft(submitted);
       setSaveFailed(true);
     }
+  }
+
+  function handleDetectedBarcode(scanned: string) {
+    setDraft((prior) => (prior.barcode === scanned ? prior : { ...prior, barcode: scanned }));
+    setScanning(false);
   }
 
   return (
@@ -178,10 +194,18 @@ export default function ShopPage() {
 
           {/* Barcode capture — each section is a header row (label left,
               capture button floated right via flex) with the result, if
-              any, shown beneath. */}
+              any, shown beneath. Live scan is preferred; the photo is a
+              fallback for codes that won't read in the moment. */}
           <div className="grid gap-3 bg-zinc-900 rounded-xl p-4">
             <div className="flex items-center gap-3">
               <h4 className="text-sm font-semibold text-zinc-300 mr-auto">Barcode</h4>
+              <button
+                type="button"
+                onClick={() => setScanning((s) => !s)}
+                className="px-3 py-2 bg-zinc-700 hover:bg-zinc-600 text-white text-sm font-semibold rounded-lg"
+              >
+                {scanning ? 'Stop scanning' : barcode ? 'Scan again' : 'Scan barcode'}
+              </button>
               <PhotoCaptureInput
                 label={barcodeImage ? 'Retake barcode photo' : 'Take barcode photo'}
                 onCaptured={capturePhoto('barcodeImage')}
@@ -189,6 +213,61 @@ export default function ShopPage() {
                 quality={0.85}
               />
             </div>
+
+            {scanning && (
+              <div className="relative overflow-hidden rounded-lg bg-zinc-950 aspect-[4/3]">
+                <BarcodeScanner active={scanning} onDetected={handleDetectedBarcode} />
+                <p className="absolute bottom-2 left-0 right-0 text-center text-xs text-zinc-200 pointer-events-none">
+                  Point at the barcode
+                </p>
+              </div>
+            )}
+
+            {barcode && (
+              <div className="flex items-center gap-3">
+                <p className="text-sm text-zinc-200">
+                  <span className="text-zinc-400">Scanned:</span>{' '}
+                  <span className="font-mono">{barcode}</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => { setDraft((p) => ({ ...p, barcode: null })); setManualBarcode(''); }}
+                  className="text-xs text-zinc-400 underline hover:text-white"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+
+            {!barcode && !scanning && (
+              <div className="flex gap-2 flex-wrap items-end">
+                <label className="grid gap-1 flex-1 min-w-0">
+                  <span className="text-xs text-zinc-400">Or enter barcode</span>
+                  <input
+                    inputMode="numeric"
+                    value={manualBarcode}
+                    onChange={(e) => setManualBarcode(e.target.value)}
+                    placeholder="e.g. 5012345678900"
+                    className="px-3 py-2 bg-zinc-800 border border-zinc-600 rounded-lg text-white text-sm focus:outline-none focus:border-highlight"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const v = manualBarcode.trim();
+                    if (v) {
+                      setDraft((p) => ({ ...p, barcode: v }));
+                      setManualBarcode('');
+                    }
+                  }}
+                  disabled={!manualBarcode.trim()}
+                  className="px-3 py-2 bg-zinc-700 hover:bg-zinc-600 text-white text-sm font-semibold rounded-lg disabled:opacity-40"
+                >
+                  Use barcode
+                </button>
+              </div>
+            )}
+
             {barcodeImage && (
               // eslint-disable-next-line @next/next/no-img-element
               <img

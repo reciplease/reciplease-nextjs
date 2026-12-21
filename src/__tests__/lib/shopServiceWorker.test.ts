@@ -55,7 +55,7 @@ describe('shop service worker', () => {
   });
 
   it('uploads every waiting capture in one bulk request with the house header, then clears them', async () => {
-    await addCapture({ scanId: 's1', houseId: 'house-1', barcodeImage: 'a' });
+    await addCapture({ scanId: 's1', houseId: 'house-1', barcode: '0123456789012', barcodeImage: 'a' });
     await addCapture({ scanId: 's2', houseId: 'house-1', measureImage: 'm' });
     const fetchMock = jest.fn(async (_url: string, request: { body: string }) => receiptsFor(request));
     const { dispatch, clientMessages } = loadServiceWorker(fetchMock);
@@ -69,7 +69,7 @@ describe('shop service worker', () => {
     expect(request.headers['X-RCPLS-House-Id']).toBe('house-1');
     expect(JSON.parse(request.body)).toEqual({
       items: [
-        { scanId: 's1', barcodeImage: 'a' },
+        { scanId: 's1', barcode: '0123456789012', barcodeImage: 'a' },
         { scanId: 's2', measureImage: 'm' },
       ],
     });

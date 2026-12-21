@@ -2,18 +2,25 @@ export type ShopCapture = {
   scanId: string;
   houseId: string;
   capturedAt: number;
+  barcode?: string;
   barcodeImage?: string;
   expirationImage?: string;
   measureImage?: string;
 };
 
 export type ShopDraft = {
+  barcode: string | null;
   barcodeImage: string | null;
   expirationImage: string | null;
   measureImage: string | null;
 };
 
-export const EMPTY_DRAFT: ShopDraft = { barcodeImage: null, expirationImage: null, measureImage: null };
+export const EMPTY_DRAFT: ShopDraft = {
+  barcode: null,
+  barcodeImage: null,
+  expirationImage: null,
+  measureImage: null,
+};
 
 const DB_NAME = 'reciplease-shop';
 const OUTBOX = 'outbox';
@@ -59,16 +66,26 @@ export async function listCaptures(houseId: string): Promise<ShopCapture[]> {
   return all.filter((capture) => capture.houseId === houseId).sort((a, b) => a.capturedAt - b.capturedAt);
 }
 
+function normalizeDraft(stored: Partial<ShopDraft> | undefined): ShopDraft {
+  if (!stored) return EMPTY_DRAFT;
+  return {
+    barcode: stored.barcode ?? null,
+    barcodeImage: stored.barcodeImage ?? null,
+    expirationImage: stored.expirationImage ?? null,
+    measureImage: stored.measureImage ?? null,
+  };
+}
+
 export async function loadDraft(houseId: string): Promise<ShopDraft> {
-  const stored = await inStore<ShopDraft | undefined>(DRAFT, 'readonly', (store) => store.get(houseId));
-  return stored ?? EMPTY_DRAFT;
+  const stored = await inStore<Partial<ShopDraft> | undefined>(DRAFT, 'readonly', (store) => store.get(houseId));
+  return normalizeDraft(stored);
 }
 
 export async function saveDraft(houseId: string, draft: ShopDraft): Promise<void> {
-  const isEmpty = !draft.barcodeImage && !draft.expirationImage && !draft.measureImage;
+  const isEmpty = !draft.barcode && !draft.barcodeImage && !draft.expirationImage && !draft.measureImage;
   if (isEmpty) {
     await inStore(DRAFT, 'readwrite', (store) => store.delete(houseId));
   } else {
-    await inStore(DRAFT, 'readwrite', (store) => store.put(draft, houseId));
+    await inStore(DRAFT, 'readwrite', (store) => store.put(normalizeDraft(draft), houseId));
   }
 }
