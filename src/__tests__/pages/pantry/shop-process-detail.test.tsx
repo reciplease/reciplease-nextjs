@@ -247,7 +247,7 @@ describe('ProcessDetailPage', () => {
     let current: PendingPantryItem = {
       ...pendingItem,
       barcode: '1234567890123',
-      suggestion: { status: 'PENDING', expiration: null, measure: null, amount: null },
+      suggestion: { status: 'PENDING' },
     };
     useSWR.mockImplementation((key: unknown) =>
       resolveKey(key) === '/api/measures'
