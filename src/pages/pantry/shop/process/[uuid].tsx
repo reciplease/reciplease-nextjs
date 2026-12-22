@@ -183,29 +183,31 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
     if (prefilledSuggestion) return;
     const suggestion = pending.suggestion;
     if (!suggestion || suggestion.status !== 'READY') return;
-    let appliedExpiration = false;
-    let appliedMeasure = false;
-    let appliedAmount = false;
-    setExpiration((prior) => {
-      // Only prefill if the user hasn't changed the default (today).
-      if (prior !== toIsoDate(new Date()) || !suggestion.expiration) return prior;
-      appliedExpiration = true;
-      return suggestion.expiration;
-    });
-    if (suggestion.measure && !measure) {
-      const matched = measures.find((m) => m.measureId === suggestion.measure);
-      if (matched) {
-        setMeasure(matched);
-        appliedMeasure = true;
+    // Defer state updates out of the effect body to avoid synchronous setState-in-effect.
+    const t = setTimeout(() => {
+      let appliedExpiration = false;
+      let appliedMeasure = false;
+      let appliedAmount = false;
+      if (suggestion.expiration && expiration === toIsoDate(new Date())) {
+        setExpiration(suggestion.expiration);
+        appliedExpiration = true;
       }
-    }
-    if (suggestion.amount != null && amount === '') {
-      setAmount(String(suggestion.amount));
-      appliedAmount = true;
-    }
-    setSuggestionApplied({ expiration: appliedExpiration, measure: appliedMeasure, amount: appliedAmount });
-    setPrefilledSuggestion(true);
-  }, [pending.suggestion, prefilledSuggestion, measures, measure, amount]);
+      if (suggestion.measure && !measure) {
+        const matched = measures.find((m) => m.measureId === suggestion.measure);
+        if (matched) {
+          setMeasure(matched);
+          appliedMeasure = true;
+        }
+      }
+      if (suggestion.amount != null && amount === '') {
+        setAmount(String(suggestion.amount));
+        appliedAmount = true;
+      }
+      setSuggestionApplied({ expiration: appliedExpiration, measure: appliedMeasure, amount: appliedAmount });
+      setPrefilledSuggestion(true);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [pending.suggestion, prefilledSuggestion, measures, measure, amount, expiration]);
 
   const missingFields = !name.trim() || !effectiveMeasure?.measureId || !amount || !expiration;
 
