@@ -285,6 +285,8 @@ export default function ShopPage() {
               <PhotoCaptureInput
                 label={expirationImage ? 'Retake picture of expiration' : 'Take picture of expiration'}
                 onCaptured={capturePhoto('expirationImage')}
+                maxDim={1024}
+                quality={0.85}
               />
             </div>
             {expirationImage && (
@@ -304,6 +306,8 @@ export default function ShopPage() {
               <PhotoCaptureInput
                 label={measureImage ? 'Retake picture of measure' : 'Take picture of measure'}
                 onCaptured={capturePhoto('measureImage')}
+                maxDim={1024}
+                quality={0.85}
               />
             </div>
             {measureImage && (
