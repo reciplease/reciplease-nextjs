@@ -272,14 +272,14 @@ describe('ProcessDetailPage', () => {
     expect(screen.getByLabelText(/Amount/)).toHaveValue(500);
     // Expiration NOT overridden because the user edited it.
     expect(screen.getByLabelText('Year')).toHaveValue('2030');
-    expect(screen.getAllByText(/Read from the photo/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Inferred by LLM/).length).toBeGreaterThan(0);
   });
 
   it('does not prefill when suggestion is FAILED or null', async () => {
     setup({ ...pendingItem, barcode: '1234567890123', suggestion: { status: 'FAILED', expiration: '2027-06-01', measure: 'g', amount: 500 } });
     await waitFor(() => expect(suggestItemFromBarcode).toHaveBeenCalled());
     // No prefill applied.
-    expect(screen.queryByText(/Read from the photo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Inferred by LLM/)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Amount/)).toHaveValue(null);
   });
 

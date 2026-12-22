@@ -327,7 +327,7 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
             inputClassName="px-3 py-2 bg-zinc-800 border border-zinc-600 rounded-lg text-white focus:outline-none focus:border-highlight"
           />
           {suggestionApplied.expiration && (
-            <p className="text-xs text-amber-300">Read from the photo — check it</p>
+            <p className="text-xs text-zinc-400">Inferred by LLM</p>
           )}
         </div>
 
@@ -342,7 +342,7 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
             onAmountChange={setAmount}
           />
           {(suggestionApplied.measure || suggestionApplied.amount) && (
-            <p className="text-xs text-amber-300">Read from the photo — check it</p>
+            <p className="text-xs text-zinc-400">Inferred by LLM</p>
           )}
         </div>
 
