@@ -130,9 +130,9 @@ export default function ProcessListPage() {
                     disabled={discarding === item.uuid}
                     aria-label="Discard"
                     title="Discard"
-                    className="w-7 h-7 shrink-0 grid place-items-center rounded-full border-2 border-red-600 text-red-500 hover:bg-red-600 hover:text-white disabled:opacity-50"
+                    className="shrink-0 grid place-items-center border-0 p-1 text-red-500 hover:text-red-700 disabled:opacity-50"
                   >
-                    <BinIcon size={14} />
+                    <BinIcon />
                   </button>
                 </div>
                 {(item.updatedAt || hasLlmReading(item)) && (
