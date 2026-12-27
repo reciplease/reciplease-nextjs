@@ -102,6 +102,7 @@ describe('ProcessListPage', () => {
       data: {
         data: [
           { uuid: 'read', updatedAt: '', suggestion: { status: 'READY', measure: 'g', amount: 500 } },
+          { uuid: 'named', updatedAt: '', suggestion: { status: 'READY', name: 'oat milk' } },
           { uuid: 'nothing-read', updatedAt: '', suggestion: { status: 'READY' } },
           { uuid: 'reading', updatedAt: '', suggestion: { status: 'PENDING' } },
           { uuid: 'failed', updatedAt: '', suggestion: { status: 'FAILED', amount: 2 } },
@@ -116,8 +117,10 @@ describe('ProcessListPage', () => {
     render(<ProcessListPage />);
 
     const marks = screen.getAllByRole('img', { name: 'Inferred by LLM' });
-    expect(marks).toHaveLength(1);
-    expect(marks[0].closest('li')!.querySelector('a')).toHaveAttribute('href', '/pantry/shop/process/read');
+    expect(marks.map((mark) => mark.closest('li')!.querySelector('a')!.getAttribute('href'))).toEqual([
+      '/pantry/shop/process/read',
+      '/pantry/shop/process/named',
+    ]);
   });
 
   it('draws the Discard control as a bin', () => {

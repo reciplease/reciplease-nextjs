@@ -43,7 +43,8 @@ function BarcodeThumb({ item }: { item: PendingPantryItem }) {
 
 function hasLlmReading({ suggestion }: PendingPantryItem): boolean {
   if (suggestion?.status !== 'READY') return false;
-  return Boolean(suggestion.expiration || suggestion.measure || suggestion.amount != null);
+  const { expiration, measure, amount, barcode, name, brand } = suggestion;
+  return Boolean(expiration || measure || barcode || name || brand) || amount != null;
 }
 
 // The backlog created by /pantry/shop: each row is one captured item still

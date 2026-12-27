@@ -30,9 +30,7 @@ declare global {
   // a PantryItem — every capture step is skippable, so all fields but the id are
   // optional. The barcode text may be captured live in the browser; the barcode
   // photo is a fallback that can still be decoded on the process page. The images
-  // are base64 like PantryItem.image. `suggestion` is an async LLM reading of the
-  // expiration/measure photos (PENDING -> READY/FAILED), or null when no job was
-  // requested. Omits the backend's `houseId` (unused by the UI).
+  // are base64 like PantryItem.image. Omits the backend's `houseId` (unused by the UI).
   type PendingPantryItem = Omit<components['schemas']['PendingPantryItem'], 'houseId'>;
 
   type CreatePendingPantryItem = Pick<

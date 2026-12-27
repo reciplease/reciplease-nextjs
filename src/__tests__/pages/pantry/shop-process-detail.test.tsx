@@ -301,6 +301,41 @@ describe('ProcessDetailPage', () => {
     expect(screen.getByRole('img', { name: 'Inferred by LLM' })).toBeInTheDocument();
   });
 
+  it('prefers the name and brand the LLM picked over OpenFoodFacts, until the user types', async () => {
+    setup({ ...pendingItem, barcode: '1234567890123', suggestion: { status: 'READY', name: 'oat drink', brand: 'Oatly!' } });
+    await waitFor(() => expect(screen.getByText(/From OpenFoodFacts — tap a name/)).toBeInTheDocument());
+
+    expect(screen.getByLabelText('Name')).toHaveValue('oat drink');
+    expect(screen.getByLabelText('Brand (optional)')).toHaveValue('Oatly!');
+    expect(screen.getByRole('img', { name: 'Inferred by LLM' })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'oat milk' } });
+    fireEvent.change(screen.getByLabelText('Brand (optional)'), { target: { value: '' } });
+
+    expect(screen.getByLabelText('Name')).toHaveValue('oat milk');
+    expect(screen.getByLabelText('Brand (optional)')).toHaveValue('');
+    expect(screen.queryByRole('img', { name: 'Inferred by LLM' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the name used last time for this barcode over the LLM', async () => {
+    (suggestItemFromBarcode as jest.Mock).mockResolvedValue({
+      name: 'porridge milk', brand: 'Oatly', measureId: null, source: 'pantry', candidates: [], brandCandidates: [], imageUrl: null,
+    });
+    setup({ ...pendingItem, barcode: '1234567890123', suggestion: { status: 'READY', name: 'oat drink' } });
+
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('porridge milk'));
+    expect(screen.queryByRole('img', { name: 'Inferred by LLM' })).not.toBeInTheDocument();
+  });
+
+  it('uses the barcode the LLM read when the photo cannot be decoded', async () => {
+    mockDecodeFromImageUrl.mockRejectedValue(new Error('not found'));
+    setup({ ...pendingItem, suggestion: { status: 'READY', barcode: '5000157024671' } });
+
+    await waitFor(() => expect(suggestItemFromBarcode).toHaveBeenCalledWith('5000157024671'));
+    expect(screen.getAllByText('5000157024671').length).toBeGreaterThan(0);
+    expect(screen.getByRole('img', { name: 'Inferred by LLM' })).toBeInTheDocument();
+  });
+
   it('does not prefill when suggestion is FAILED or null', async () => {
     setup({ ...pendingItem, barcode: '1234567890123', suggestion: { status: 'FAILED', expiration: '2027-06-01', measure: 'g', amount: 500 } });
     await waitFor(() => expect(suggestItemFromBarcode).toHaveBeenCalled());

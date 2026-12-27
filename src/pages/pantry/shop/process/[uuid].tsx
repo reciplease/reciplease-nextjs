@@ -10,7 +10,7 @@ import PhotoCaptureInput from '@/components/scanner/PhotoCaptureInput';
 import PantryImage from '@/components/PantryImage';
 import LlmMark from '@/components/pantry/LlmMark';
 import { BinIcon } from '@/components/icons/SectionIcons';
-import { suggestItemFromBarcode } from '@/lib/suggestItemFromBarcode';
+import { suggestItemFromBarcode, type ItemSuggestion } from '@/lib/suggestItemFromBarcode';
 import { compressToBase64, toDataUrl } from '@/lib/imageCapture';
 import { useActiveHouse } from '@/lib/houses';
 import { useMeasures } from '@/lib/measures';
@@ -103,11 +103,9 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
   const router = useRouter();
   const measures = useMeasures();
 
-  const [name, setName] = useState('');
-  const [brand, setBrand] = useState('');
-  const [candidates, setCandidates] = useState<string[]>([]);
-  const [brandCandidates, setBrandCandidates] = useState<string[]>([]);
-  const [suggestedMeasureId, setSuggestedMeasureId] = useState<string | null>(null);
+  const [typedName, setName] = useState<string | null>(null);
+  const [typedBrand, setBrand] = useState<string | null>(null);
+  const [lookup, setLookup] = useState<ItemSuggestion | null>(null);
   const [measure, setMeasure] = useState<Measure | null>(null);
   const [amount, setAmount] = useState('');
   const [expiration, setExpiration] = useState(toIsoDate(new Date()));
@@ -122,7 +120,16 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
   const [decodedBarcode, setDecodedBarcode] = useState<string | null>(pending.barcode ?? null);
   const [decodeFailed, setDecodeFailed] = useState(false);
   const [manualBarcode, setManualBarcode] = useState('');
-  const barcode = manualBarcode.trim() || decodedBarcode || undefined;
+  const reading = pending.suggestion?.status === 'READY' ? pending.suggestion : undefined;
+  const barcodeFromLlm = !manualBarcode.trim() && !decodedBarcode && reading?.barcode ? reading.barcode : undefined;
+  const barcode = manualBarcode.trim() || decodedBarcode || barcodeFromLlm;
+
+  const usedBefore = lookup?.source === 'pantry';
+  const llmName = usedBefore ? undefined : reading?.name;
+  const llmBrand = usedBefore ? undefined : reading?.brand;
+  const name = typedName ?? (llmName || lookup?.name || '');
+  const brand = typedBrand ?? (llmBrand || lookup?.brand || '');
+  const identifiedByLlm = (typedName === null && Boolean(llmName)) || (typedBrand === null && Boolean(llmBrand));
 
   useEffect(() => {
     if (pending.barcode || !pending.barcodeImage) return;
@@ -146,11 +153,7 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
     let cancelled = false;
     suggestItemFromBarcode(barcode).then((suggestion) => {
       if (cancelled) return;
-      setName((prior) => prior || suggestion.name);
-      setBrand((prior) => prior || suggestion.brand);
-      setCandidates(suggestion.candidates);
-      setBrandCandidates(suggestion.brandCandidates);
-      setSuggestedMeasureId(suggestion.measureId);
+      setLookup(suggestion);
       // Fetch and compress the product photo in the background — a failed or
       // CORS-blocked fetch never blocks digitising.
       if (suggestion.imageUrl) {
@@ -169,10 +172,9 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
     return () => { cancelled = true; };
   }, [barcode]);
 
-  const photoMeasureId = pending.suggestion?.status === 'READY' ? pending.suggestion.measure : undefined;
-  const photoMeasure = measures.find((m) => m.measureId === photoMeasureId);
+  const photoMeasure = measures.find((m) => m.measureId === reading?.measure);
   const effectiveMeasure =
-    measure ?? photoMeasure ?? measures.find((m) => m.measureId === suggestedMeasureId) ?? null;
+    measure ?? photoMeasure ?? measures.find((m) => m.measureId === lookup?.measureId) ?? null;
   const measureFromPhoto = !measure && Boolean(photoMeasure);
 
   const [prefilledSuggestion, setPrefilledSuggestion] = useState(false);
@@ -277,7 +279,11 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
 
         {(pending.barcodeImage || pending.barcode) && (
           <div className="grid gap-3">
-            <h4 className="text-sm font-semibold text-zinc-300">Barcode</h4>
+            <div className="flex items-center gap-2">
+              <h4 className="text-sm font-semibold text-zinc-300">Barcode</h4>
+              {barcodeFromLlm && <LlmMark />}
+            </div>
+            {barcodeFromLlm && <p className="font-mono text-sm text-zinc-200">{barcodeFromLlm}</p>}
             {pending.barcode && !manualBarcode && (
               <p className="text-sm text-zinc-200">
                 <span className="text-zinc-400">Captured:</span>{' '}
@@ -288,7 +294,9 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
             {decodeFailed && !pending.barcode && (
               <div className="grid gap-1.5">
                 <label htmlFor="process-manual-barcode" className="text-xs text-zinc-400">
-                  Couldn&apos;t read the barcode automatically — enter it manually
+                  {barcodeFromLlm
+                    ? 'Wrong number? Enter it manually'
+                    : 'Couldn’t read the barcode automatically — enter it manually'}
                 </label>
                 <input
                   id="process-manual-barcode"
@@ -336,7 +344,10 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
         </div>
 
         <div className="grid gap-3">
-          <h4 className="text-sm font-semibold text-zinc-300">Name</h4>
+          <div className="flex items-center gap-2">
+            <h4 className="text-sm font-semibold text-zinc-300">Name</h4>
+            {identifiedByLlm && <LlmMark />}
+          </div>
           <label htmlFor="process-name" className="text-xs text-zinc-400">Name</label>
           <input
             id="process-name"
@@ -350,7 +361,7 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
             &quot;Cherry Tomatoes&quot; or &quot;Sainsbury&apos;s cherry tomatoes&quot; (brand goes below).
           </p>
           <CandidatePills
-            candidates={candidates}
+            candidates={lookup?.candidates ?? []}
             value={name}
             onSelect={setName}
             label="From OpenFoodFacts — tap a name to use it"
@@ -365,7 +376,7 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
             className="w-full px-3 py-2.5 bg-zinc-800 border border-zinc-600 rounded-lg text-white focus:outline-none focus:border-highlight"
           />
           <CandidatePills
-            candidates={brandCandidates}
+            candidates={lookup?.brandCandidates ?? []}
             value={brand}
             onSelect={setBrand}
             label="From OpenFoodFacts — tap a brand to use it"
