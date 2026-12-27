@@ -169,47 +169,34 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
     return () => { cancelled = true; };
   }, [barcode]);
 
-  // Measures load independently of the suggestion, so the suggested measure is
-  // derived rather than stored: it applies until the user explicitly picks one.
+  const photoMeasureId = pending.suggestion?.status === 'READY' ? pending.suggestion.measure : undefined;
+  const photoMeasure = measures.find((m) => m.measureId === photoMeasureId);
   const effectiveMeasure =
-    measure ?? measures.find((m) => m.measureId === suggestedMeasureId) ?? null;
+    measure ?? photoMeasure ?? measures.find((m) => m.measureId === suggestedMeasureId) ?? null;
+  const measureFromPhoto = !measure && Boolean(photoMeasure);
 
-  // Prefill from the backend's photo-reading suggestion once, without overriding edits.
   const [prefilledSuggestion, setPrefilledSuggestion] = useState(false);
-  const [suggestionApplied, setSuggestionApplied] = useState<{ expiration: boolean; measure: boolean; amount: boolean }>({
-    expiration: false,
-    measure: false,
-    amount: false,
-  });
+  const [suggestionApplied, setSuggestionApplied] = useState({ expiration: false, amount: false });
   useEffect(() => {
     if (prefilledSuggestion) return;
     const suggestion = pending.suggestion;
     if (!suggestion || suggestion.status !== 'READY') return;
-    // Defer state updates out of the effect body to avoid synchronous setState-in-effect.
-    const t = setTimeout(() => {
+    const deferredToAvoidSetStateInEffect = setTimeout(() => {
       let appliedExpiration = false;
-      let appliedMeasure = false;
       let appliedAmount = false;
       if (suggestion.expiration && expiration === toIsoDate(new Date())) {
         setExpiration(suggestion.expiration);
         appliedExpiration = true;
       }
-      if (suggestion.measure && !measure) {
-        const matched = measures.find((m) => m.measureId === suggestion.measure);
-        if (matched) {
-          setMeasure(matched);
-          appliedMeasure = true;
-        }
-      }
       if (suggestion.amount != null && amount === '') {
         setAmount(String(suggestion.amount));
         appliedAmount = true;
       }
-      setSuggestionApplied({ expiration: appliedExpiration, measure: appliedMeasure, amount: appliedAmount });
+      setSuggestionApplied({ expiration: appliedExpiration, amount: appliedAmount });
       setPrefilledSuggestion(true);
     }, 0);
-    return () => clearTimeout(t);
-  }, [pending.suggestion, prefilledSuggestion, measures, measure, amount, expiration]);
+    return () => clearTimeout(deferredToAvoidSetStateInEffect);
+  }, [pending.suggestion, prefilledSuggestion, amount, expiration]);
 
   const missingFields = !name.trim() || !effectiveMeasure?.measureId || !amount || !expiration;
 
@@ -336,7 +323,7 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
         <div className="grid gap-3">
           <div className="flex items-center gap-2">
             <h4 className="text-sm font-semibold text-zinc-300">Measure</h4>
-            {(suggestionApplied.measure || suggestionApplied.amount) && <LlmMark />}
+            {(measureFromPhoto || suggestionApplied.amount) && <LlmMark />}
           </div>
           <CapturedPhoto image={pending.measureImage} alt="Measure photo" />
           <MeasureAmountFields

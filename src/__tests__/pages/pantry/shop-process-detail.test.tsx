@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import ProcessDetailPage from '@/pages/pantry/shop/process/[uuid]';
 
 jest.mock('next/link', () => ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => (
@@ -273,12 +273,32 @@ describe('ProcessDetailPage', () => {
     };
     rerender(<ProcessDetailPage />);
 
-    await waitFor(() => expect(screen.getByText('gram / grams')).toBeInTheDocument());
-    // Amount prefilled (user hadn't typed one).
-    expect(screen.getByLabelText(/Amount/)).toHaveValue(500);
+    await waitFor(() => expect(screen.getByLabelText(/Amount/)).toHaveValue(500));
+    expect(screen.getByText('gram / grams')).toBeInTheDocument();
     // Expiration NOT overridden because the user edited it.
     expect(screen.getByLabelText('Year')).toHaveValue('2030');
     expect(screen.getAllByRole('img', { name: 'Inferred by LLM' })).toHaveLength(1);
+  });
+
+  it('still fills in the measure when the list of measures loads after the reading', async () => {
+    (suggestItemFromBarcode as jest.Mock).mockResolvedValue({
+      name: '', brand: '', measureId: null, source: null, candidates: [], brandCandidates: [], imageUrl: null,
+    });
+    let measures: typeof mockMeasures | undefined;
+    const ready = { ...pendingItem, suggestion: { status: 'READY' as const, measure: 'g' } };
+    useSWR.mockImplementation((key: unknown) =>
+      resolveKey(key) === '/api/measures'
+        ? { data: measures, isLoading: !measures, mutate: jest.fn() }
+        : { data: { data: ready, status: 200, headers: new Headers() }, isLoading: false, mutate: jest.fn() },
+    );
+    const { rerender } = render(<ProcessDetailPage />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+
+    measures = mockMeasures;
+    rerender(<ProcessDetailPage />);
+
+    expect(await screen.findByText('gram / grams')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Inferred by LLM' })).toBeInTheDocument();
   });
 
   it('does not prefill when suggestion is FAILED or null', async () => {
