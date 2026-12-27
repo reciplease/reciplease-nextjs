@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 
-function StrokeIcon({ size = 20, children }: { size?: number; children: ReactNode }) {
+function StrokeIcon({ size = 20, name, children }: { size?: number; name?: string; children: ReactNode }) {
   return (
     <svg
+      data-icon={name}
       width={size}
       height={size}
       viewBox="0 0 24 24"
@@ -54,6 +55,29 @@ export function SearchIcon({ size }: { size?: number }) {
     <StrokeIcon size={size}>
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-3.5-3.5" />
+    </StrokeIcon>
+  );
+}
+
+export function BinIcon({ size }: { size?: number }) {
+  return (
+    <StrokeIcon size={size} name="bin">
+      <path d="M4 7h16" />
+      <path d="M9 7V4h6v3" />
+      <path d="M6 7l1 13h10l1-13" />
+      <path d="M10 11v5" />
+      <path d="M14 11v5" />
+    </StrokeIcon>
+  );
+}
+
+export function MagicDustIcon({ size }: { size?: number }) {
+  return (
+    <StrokeIcon size={size} name="magic-dust">
+      <path d="m4 20 10-10" />
+      <path d="M17 3v4M15 5h4" />
+      <path d="M8 4v3M6.5 5.5h3" />
+      <path d="M19 13v3M17.5 14.5h3" />
     </StrokeIcon>
   );
 }

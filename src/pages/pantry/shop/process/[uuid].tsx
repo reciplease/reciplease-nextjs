@@ -8,6 +8,8 @@ import MeasureAmountFields from '@/components/scanner/MeasureAmountFields';
 import CandidatePills from '@/components/scanner/CandidatePills';
 import PhotoCaptureInput from '@/components/scanner/PhotoCaptureInput';
 import PantryImage from '@/components/PantryImage';
+import LlmMark from '@/components/pantry/LlmMark';
+import { BinIcon } from '@/components/icons/SectionIcons';
 import { suggestItemFromBarcode } from '@/lib/suggestItemFromBarcode';
 import { compressToBase64, toDataUrl } from '@/lib/imageCapture';
 import { useActiveHouse } from '@/lib/houses';
@@ -315,7 +317,10 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
         )}
 
         <div className="grid gap-3">
-          <h4 className="text-sm font-semibold text-zinc-300">Expiration date</h4>
+          <div className="flex items-center gap-2">
+            <h4 className="text-sm font-semibold text-zinc-300">Expiration date</h4>
+            {suggestionApplied.expiration && <LlmMark />}
+          </div>
           {pending.suggestion?.status === 'PENDING' && (
             <p className="text-xs text-zinc-400">Reading the photo…</p>
           )}
@@ -326,13 +331,13 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
             onChange={setExpiration}
             inputClassName="px-3 py-2 bg-zinc-800 border border-zinc-600 rounded-lg text-white focus:outline-none focus:border-highlight"
           />
-          {suggestionApplied.expiration && (
-            <p className="text-xs text-zinc-400">Inferred by LLM</p>
-          )}
         </div>
 
         <div className="grid gap-3">
-          <h4 className="text-sm font-semibold text-zinc-300">Measure</h4>
+          <div className="flex items-center gap-2">
+            <h4 className="text-sm font-semibold text-zinc-300">Measure</h4>
+            {(suggestionApplied.measure || suggestionApplied.amount) && <LlmMark />}
+          </div>
           <CapturedPhoto image={pending.measureImage} alt="Measure photo" />
           <MeasureAmountFields
             idPrefix="process"
@@ -341,9 +346,6 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
             amount={amount}
             onAmountChange={setAmount}
           />
-          {(suggestionApplied.measure || suggestionApplied.amount) && (
-            <p className="text-xs text-zinc-400">Inferred by LLM</p>
-          )}
         </div>
 
         <div className="grid gap-3">
@@ -397,10 +399,6 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
 
         {error && <p role="alert" className="text-red-400 text-sm">{error}</p>}
 
-        {/* A bare <form> (no default action) just so each button's own
-            formAction runs inside a proper transition — required for
-            useActionState's isPending to track correctly; see handleComplete
-            and handleDiscard above. Same flex/gap layout the plain div had. */}
         <form className="flex gap-3 flex-wrap">
           <button
             type="submit"
@@ -414,9 +412,11 @@ function ProcessForm({ uuid, pending }: { uuid: string; pending: PendingPantryIt
             type="submit"
             formAction={handleDiscard}
             disabled={submitting}
-            className="rounded-lg border-2 border-red-500 px-4 py-1.5 text-sm text-red-400 hover:bg-red-600 hover:text-white disabled:opacity-50"
+            aria-label="Discard"
+            title="Discard"
+            className="grid place-items-center rounded-lg border-2 border-red-500 px-3 py-1.5 text-red-400 hover:bg-red-600 hover:text-white disabled:opacity-50"
           >
-            Discard
+            <BinIcon />
           </button>
         </form>
       </section>

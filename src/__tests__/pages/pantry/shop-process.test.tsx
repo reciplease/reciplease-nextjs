@@ -97,6 +97,35 @@ describe('ProcessListPage', () => {
     expect(buttonsAndLinks.indexOf('Process')).toBeLessThan(buttonsAndLinks.indexOf('Discard'));
   });
 
+  it('marks only the items the LLM read something from with magic dust', () => {
+    useSWR.mockReturnValue({
+      data: {
+        data: [
+          { uuid: 'read', updatedAt: '', suggestion: { status: 'READY', measure: 'g', amount: 500 } },
+          { uuid: 'nothing-read', updatedAt: '', suggestion: { status: 'READY' } },
+          { uuid: 'reading', updatedAt: '', suggestion: { status: 'PENDING' } },
+          { uuid: 'failed', updatedAt: '', suggestion: { status: 'FAILED', amount: 2 } },
+          { uuid: 'untouched', updatedAt: '' },
+        ],
+        status: 200,
+        headers: new Headers(),
+      },
+      mutate,
+      isLoading: false,
+    });
+    render(<ProcessListPage />);
+
+    const marks = screen.getAllByRole('img', { name: 'Inferred by LLM' });
+    expect(marks).toHaveLength(1);
+    expect(marks[0].closest('li')!.querySelector('a')).toHaveAttribute('href', '/pantry/shop/process/read');
+  });
+
+  it('draws the Discard control as a bin', () => {
+    render(<ProcessListPage />);
+
+    expect(screen.getAllByLabelText('Discard')[0].querySelector('[data-icon="bin"]')).toBeInTheDocument();
+  });
+
   it('shows an empty state when there is nothing to process', () => {
     useSWR.mockReturnValue({ data: { data: [], status: 200, headers: new Headers() }, mutate, isLoading: false });
     render(<ProcessListPage />);

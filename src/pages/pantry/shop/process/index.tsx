@@ -2,6 +2,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Metadata from '@/components/Metadata';
 import LoadingBox from '@/components/LoadingBox';
+import LlmMark from '@/components/pantry/LlmMark';
+import { BinIcon } from '@/components/icons/SectionIcons';
 import { toDataUrl } from '@/lib/imageCapture';
 import { useActiveHouse } from '@/lib/houses';
 import { useFindAllPendingPantryItems, discardPendingPantryItem } from '@/types/generated/client';
@@ -37,6 +39,11 @@ function BarcodeThumb({ item }: { item: PendingPantryItem }) {
     );
   }
   return <PendingThumb label="barcode photo" />;
+}
+
+function hasLlmReading({ suggestion }: PendingPantryItem): boolean {
+  if (suggestion?.status !== 'READY') return false;
+  return Boolean(suggestion.expiration || suggestion.measure || suggestion.amount != null);
 }
 
 // The backlog created by /pantry/shop: each row is one captured item still
@@ -125,24 +132,14 @@ export default function ProcessListPage() {
                     title="Discard"
                     className="w-7 h-7 shrink-0 grid place-items-center rounded-full border-2 border-red-600 text-red-500 hover:bg-red-600 hover:text-white disabled:opacity-50"
                   >
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      width="14"
-                      height="14"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                    >
-                      <path d="M6 6l12 12M18 6L6 18" />
-                    </svg>
+                    <BinIcon size={14} />
                   </button>
                 </div>
-                {item.updatedAt && (
-                  <p className="text-xs text-zinc-400">
-                    Scanned {new Date(item.updatedAt).toLocaleString()}
-                  </p>
+                {(item.updatedAt || hasLlmReading(item)) && (
+                  <div className="flex items-center gap-2 text-xs text-zinc-400">
+                    {hasLlmReading(item) && <LlmMark />}
+                    {item.updatedAt && <p>Scanned {new Date(item.updatedAt).toLocaleString()}</p>}
+                  </div>
                 )}
               </li>
             ))}
