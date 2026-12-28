@@ -1,5 +1,6 @@
 import { type NextRequest } from 'next/server';
 import { extractJsonLdBlocks, extractRecipeFromJsonLd, parseImportedRecipe } from '@/lib/import-recipe';
+import { publicAddressFetch } from '@/lib/publicAddressFetch';
 
 // Only allow fetching from known recipe sites to prevent SSRF.
 const ALLOWED_HOSTNAMES = new Set([
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   let html: string;
   try {
-    const res = await fetch(url, {
+    const res = await publicAddressFetch(url, {
       headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Reciplease/1.0)' },
     });
     if (!res.ok) {

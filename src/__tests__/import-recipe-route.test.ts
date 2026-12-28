@@ -27,6 +27,10 @@ const hellofreshBulletsHtml = fs.readFileSync(
 
 global.fetch = jest.fn();
 
+jest.mock('@/lib/publicAddressFetch', () => ({
+  publicAddressFetch: (...args: Parameters<typeof fetch>) => fetch(...args),
+}));
+
 function mockHtml(html: string, status = 200) {
   (fetch as jest.Mock).mockResolvedValueOnce({
     ok: status >= 200 && status < 300,

@@ -112,6 +112,19 @@ describe('middleware', () => {
     expect(setCookies.some((c: string) => c.includes('next-auth.session-token=rotated'))).toBe(true);
   });
 
+  it('refreshes through INTERNAL_APP_URL rather than the public address when it is set', async () => {
+    process.env.INTERNAL_APP_URL = 'http://127.0.0.1:3000';
+    mockGetToken.mockResolvedValue({ sub: '123', recipleaseToken: fakeJwt(-60) });
+    (global.fetch as jest.Mock).mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+
+    await middleware(new NextRequest('https://next.reciplease.org/pantry'));
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.objectContaining({ href: 'http://127.0.0.1:3000/api/auth/session' }),
+      expect.anything(),
+    );
+  });
+
   it('expired access token + failed refresh + gated page: redirects', async () => {
     mockGetToken.mockResolvedValue({ sub: '123', recipleaseToken: fakeJwt(-60) });
     (global.fetch as jest.Mock).mockResolvedValue(

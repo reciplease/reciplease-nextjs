@@ -3,7 +3,7 @@
  * before `next build` runs. Matches the backend versioning convention.
  *
  * Version sources (first one that works):
- *   1. COMMIT_REF env var (set by Netlify CI)
+ *   1. GITHUB_SHA env var (CI and the Docker build, which has no .git)
  *   2. git log (local builds)
  *   3. "dev" fallback
  */
@@ -12,8 +12,7 @@ import { execSync } from 'child_process';
 import { writeFileSync } from 'fs';
 
 function shortHash() {
-  // Netlify sets COMMIT_REF to the full SHA
-  const ref = process.env.COMMIT_REF;
+  const ref = process.env.GITHUB_SHA;
   if (ref) return ref.slice(0, 7);
   try {
     return execSync('git rev-parse --short=7 HEAD', { encoding: 'utf8' }).trim();

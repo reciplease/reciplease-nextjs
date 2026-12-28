@@ -4,6 +4,10 @@ import { GET } from '@/app/api/link-preview/route';
 
 global.fetch = jest.fn();
 
+jest.mock('@/lib/publicAddressFetch', () => ({
+  publicAddressFetch: (...args: Parameters<typeof fetch>) => fetch(...args),
+}));
+
 function mockJson(body: unknown, status = 200) {
   (fetch as jest.Mock).mockResolvedValueOnce({
     ok: status >= 200 && status < 300,

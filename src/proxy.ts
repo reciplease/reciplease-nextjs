@@ -62,7 +62,7 @@ function loginRedirect(req: NextRequest): NextResponse {
  */
 async function attemptSilentRefresh(req: NextRequest): Promise<{ live: boolean; setCookies: string[] }> {
   try {
-    const res = await fetch(new URL('/api/auth/session', req.url), {
+    const res = await fetch(new URL('/api/auth/session', process.env.INTERNAL_APP_URL ?? req.url), {
       headers: { cookie: req.headers.get('cookie') ?? '' },
     });
     const setCookies = allSetCookies(res);

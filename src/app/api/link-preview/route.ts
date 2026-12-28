@@ -5,6 +5,7 @@ import {
   parseWebsitePreview,
   parseYoutubeOembed,
 } from '@/lib/link-preview';
+import { publicAddressFetch } from '@/lib/publicAddressFetch';
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; Reciplease/1.0)';
 const FETCH_TIMEOUT_MS = 6000;
@@ -48,7 +49,7 @@ async function fetchYoutubePreview(url: URL): Promise<Response> {
 
 async function fetchWebsitePreview(url: URL): Promise<Response> {
   try {
-    const res = await fetch(url.toString(), {
+    const res = await publicAddressFetch(url.toString(), {
       headers: { 'User-Agent': USER_AGENT },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
