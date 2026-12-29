@@ -3,9 +3,9 @@ import 'next-auth/jwt';
 
 declare module 'next-auth' {
   interface User {
-    // Only set by the passkey CredentialsProvider's authorize() — it already verified the
-    // passkey and minted a Reciplease JWT directly, so the jwt callback adopts these rather
-    // than running the OAuth /api/auth/exchange round trip.
+    // Only set by the google-onetap CredentialsProvider's authorize() — it already verified
+    // the ID token and got a Reciplease JWT, so the jwt callback adopts these rather than
+    // running the OAuth /api/auth/exchange round trip.
     recipleaseToken?: string;
     // Only set alongside recipleaseToken on a fresh login (never on provider-linking,
     // where the backend returns refreshToken: null) — see jwt callback for how it's

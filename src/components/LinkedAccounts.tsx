@@ -2,17 +2,15 @@ import { useSession, signIn, getProviders } from 'next-auth/react';
 import { useState } from 'react';
 import useSWR from 'swr';
 import LoadingBox from '@/components/LoadingBox';
-import { registerPasskey } from '@/lib/passkey';
 import type { components } from '@/types/generated/api';
 
 type LinkedIdentity = components['schemas']['LinkedIdentity'];
 type Identities = components['schemas']['Identities'];
 
-const ALL_PROVIDERS: { id: 'oidc' | 'google' | 'github' | 'passkey'; label: string }[] = [
+const ALL_PROVIDERS: { id: 'oidc' | 'google' | 'github'; label: string }[] = [
   { id: 'oidc', label: 'Single sign-on' },
   { id: 'google', label: 'Google' },
   { id: 'github', label: 'GitHub' },
-  { id: 'passkey', label: 'Passkey' },
 ];
 
 const fetcher = async (url: string): Promise<Identities | null> => {
@@ -39,25 +37,6 @@ export default function LinkedAccounts({ returnTo }: { returnTo: string }) {
     (provider) =>
       provider.id !== 'oidc' || configured?.oidc || linked.some((identity) => identity.provider === 'oidc'),
   ).map((provider) => (provider.id === 'oidc' ? { ...provider, label: configured?.oidc?.name ?? provider.label } : provider));
-
-  async function link(provider: string) {
-    if (provider !== 'passkey') {
-      signIn(provider, { callbackUrl: returnTo });
-      return;
-    }
-    setBusy(provider);
-    setError(null);
-    try {
-      const result = await registerPasskey();
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      await mutate();
-    } finally {
-      setBusy(null);
-    }
-  }
 
   async function unlink(provider: string) {
     setBusy(provider);
@@ -103,7 +82,9 @@ export default function LinkedAccounts({ returnTo }: { returnTo: string }) {
           {offered.map((provider) => {
             const linkedIdentity = linked.find((identity) => identity.provider === provider.id);
             const isLinked = linkedIdentity !== undefined;
-            const isOnlyMethod = isLinked && linked.length === 1;
+            // identities of retired methods are still stored, and can't be signed in with
+            const isOnlyMethod =
+              isLinked && !linked.some((i) => i.provider !== provider.id && offered.some((p) => p.id === i.provider));
             return (
               <li key={provider.id} className="flex items-center justify-between gap-3">
                 <span>
@@ -128,9 +109,9 @@ export default function LinkedAccounts({ returnTo }: { returnTo: string }) {
                     type="button"
                     className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                     disabled={busy === provider.id}
-                    onClick={() => link(provider.id)}
+                    onClick={() => signIn(provider.id, { callbackUrl: returnTo })}
                   >
-                    {busy === provider.id ? 'Adding…' : `Link ${provider.label}`}
+                    {`Link ${provider.label}`}
                   </button>
                 )}
               </li>

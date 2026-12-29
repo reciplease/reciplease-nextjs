@@ -133,34 +133,6 @@ async function redeemRefreshToken(refreshToken: string): Promise<ExchangeResult>
   }
 }
 
-/**
- * Verifies a passkey signup/login ceremony and mints a Reciplease JWT — the passkey
- * equivalent of {@link exchangeIdentity}, except there's no separate provider identity to
- * verify out of band: the backend itself does the WebAuthn verification, so this just
- * forwards what the browser produced (see {@code src/lib/passkey.ts}) and adopts the result.
- */
-async function authorizePasskey(mode: 'signup' | 'login', challenge: string, credential: string): Promise<User | null> {
-  try {
-    const response = await fetch(`${BACKEND_URL}/api/passkey/${mode}/finish`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ challenge, credential: JSON.parse(credential) }),
-    });
-    if (!response.ok) return null;
-
-    const body: ExchangeResponseBody = await response.json();
-    return {
-      id: body.userId ?? '',
-      recipleaseToken: body.token,
-      recipleaseRefreshToken: body.refreshToken ?? undefined,
-      recipleaseRefreshTokenExpiresAt: body.refreshTokenExpiresAt ? Date.parse(body.refreshTokenExpiresAt) : undefined,
-      handle: body.handle ?? null,
-    };
-  } catch {
-    return null;
-  }
-}
-
 const googleIdTokenClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 /**
@@ -169,7 +141,7 @@ const googleIdTokenClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
  * user clicks) and mints a Reciplease JWT — the GIS equivalent of {@link
  * exchangeIdentity}. Unlike the code-flow GoogleProvider below, this never
  * redirects to Google, so it can't carry a `linkToken` for account linking;
- * it's login/signup only, same restriction as {@link authorizePasskey}.
+ * it's login/signup only.
  */
 async function authorizeGoogleCredential(credential: string): Promise<User | null> {
   try {
@@ -255,23 +227,6 @@ export const authOptions: NextAuthOptions = {
         return authorizeGoogleCredential(credentials.credential);
       },
     }),
-    // Signup and login only — linking a passkey to an already signed-in account doesn't go
-    // through NextAuth at all (see src/lib/passkey.ts's registerPasskey), since unlike OAuth
-    // it needs no redirect dance, just a couple of fetches the Settings page makes directly.
-    CredentialsProvider({
-      id: 'passkey',
-      name: 'Passkey',
-      credentials: {
-        mode: { label: 'mode', type: 'text' },
-        challenge: { label: 'challenge', type: 'text' },
-        credential: { label: 'credential', type: 'text' },
-      },
-      async authorize(credentials) {
-        if (!credentials?.mode || !credentials?.challenge || !credentials?.credential) return null;
-        if (credentials.mode !== 'signup' && credentials.mode !== 'login') return null;
-        return authorizePasskey(credentials.mode, credentials.challenge, credentials.credential);
-      },
-    }),
   ],
   // A ceiling, not the real session lifetime: NextAuth always computes the session
   // cookie's own Expires from this static config (no per-request override exists in
@@ -294,11 +249,10 @@ export const authOptions: NextAuthOptions = {
   pages: { signIn: '/login', error: '/login' },
   callbacks: {
     async jwt({ token, account, user }) {
-      // `account` is set only right after a sign-in/link handshake (OAuth or passkey).
-      if (account?.provider === 'passkey' || account?.provider === 'google-onetap') {
-        // authorize() above already did the verification (WebAuthn ceremony or
-        // Google ID token) and minted the JWT — no further round trip needed,
-        // just adopt what it returned.
+      // `account` is set only right after a sign-in/link handshake.
+      if (account?.provider === 'google-onetap') {
+        // authorize() above already verified the Google ID token and minted the
+        // JWT — no further round trip needed, just adopt what it returned.
         if (user?.recipleaseToken) {
           token.recipleaseToken = user.recipleaseToken;
           token.recipleaseRefreshToken = user.recipleaseRefreshToken;

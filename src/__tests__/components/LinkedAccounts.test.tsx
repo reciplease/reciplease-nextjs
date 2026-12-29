@@ -4,9 +4,7 @@ import type { ReactNode } from 'react';
 import LinkedAccounts from '@/components/LinkedAccounts';
 
 jest.mock('next-auth/react');
-jest.mock('@/lib/passkey', () => ({ registerPasskey: jest.fn() }));
 const { useSession, signIn, getProviders } = require('next-auth/react');
-const { registerPasskey } = require('@/lib/passkey');
 
 global.fetch = jest.fn();
 
@@ -16,7 +14,6 @@ const renderFresh = (node: ReactNode) =>
 beforeEach(() => {
   (fetch as jest.Mock).mockReset();
   (signIn as jest.Mock).mockReset();
-  (registerPasskey as jest.Mock).mockReset();
   useSession.mockReturnValue({ status: 'authenticated', data: {} });
   (getProviders as jest.Mock).mockReset().mockResolvedValue({});
 });
@@ -93,25 +90,15 @@ describe('LinkedAccounts', () => {
     expect(screen.getByRole('button', { name: 'Unlink Google' })).toBeDisabled();
   });
 
-  it('registers a passkey via the browser ceremony instead of redirecting through signIn', async () => {
-    mockIdentities([{ provider: 'google', email: 'me@gmail.com' }]);
-    (registerPasskey as jest.Mock).mockResolvedValue({ ok: true });
+  it('does not count a retired method as another way in', async () => {
+    mockIdentities([
+      { provider: 'google', email: 'me@gmail.com' },
+      { provider: 'passkey', email: null },
+    ]);
     renderFresh(<LinkedAccounts returnTo="/settings/house" />);
 
-    const linkPasskey = await screen.findByRole('button', { name: 'Link Passkey' });
-    fireEvent.click(linkPasskey);
-
-    await waitFor(() => expect(registerPasskey).toHaveBeenCalled());
-    expect(signIn).not.toHaveBeenCalled();
-  });
-
-  it('shows an error when registering a passkey fails', async () => {
-    mockIdentities([{ provider: 'google', email: 'me@gmail.com' }]);
-    (registerPasskey as jest.Mock).mockResolvedValue({ ok: false, error: 'Passkey creation was cancelled or failed.' });
-    renderFresh(<LinkedAccounts returnTo="/settings/house" />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Link Passkey' }));
-
-    expect(await screen.findByText('Passkey creation was cancelled or failed.')).toBeInTheDocument();
+    await screen.findByRole('button', { name: 'Link GitHub' });
+    expect(screen.getByRole('button', { name: 'Unlink Google' })).toBeDisabled();
+    expect(screen.queryByText('Passkey')).not.toBeInTheDocument();
   });
 });
