@@ -35,21 +35,21 @@ describe('LinkedAccounts', () => {
     expect(signIn).toHaveBeenCalledWith('github', { callbackUrl: '/settings/house' });
   });
 
-  it('offers the home account only where the server is configured for it', async () => {
+  it('offers single sign-on, under its configured name, where the server is configured for it', async () => {
     mockIdentities([{ provider: 'google', email: 'me@gmail.com' }]);
-    (getProviders as jest.Mock).mockResolvedValue({ home: { id: 'home' } });
+    (getProviders as jest.Mock).mockResolvedValue({ oidc: { id: 'oidc', name: 'Example ID' } });
     renderFresh(<LinkedAccounts returnTo="/settings" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Link Home account' }));
-    expect(signIn).toHaveBeenCalledWith('home', { callbackUrl: '/settings' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Link Example ID' }));
+    expect(signIn).toHaveBeenCalledWith('oidc', { callbackUrl: '/settings' });
   });
 
-  it('hides the home account where it is not configured', async () => {
+  it('hides single sign-on where it is not configured', async () => {
     mockIdentities([{ provider: 'google', email: 'me@gmail.com' }]);
     renderFresh(<LinkedAccounts returnTo="/settings" />);
 
     await screen.findByRole('button', { name: 'Link GitHub' });
-    expect(screen.queryByText('Home account')).not.toBeInTheDocument();
+    expect(screen.queryByText('Single sign-on')).not.toBeInTheDocument();
   });
 
   it('shows the email of each linked identity', async () => {

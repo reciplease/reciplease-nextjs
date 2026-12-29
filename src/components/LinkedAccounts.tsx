@@ -8,8 +8,8 @@ import type { components } from '@/types/generated/api';
 type LinkedIdentity = components['schemas']['LinkedIdentity'];
 type Identities = components['schemas']['Identities'];
 
-const ALL_PROVIDERS: { id: 'home' | 'google' | 'github' | 'passkey'; label: string }[] = [
-  { id: 'home', label: 'Home account' },
+const ALL_PROVIDERS: { id: 'oidc' | 'google' | 'github' | 'passkey'; label: string }[] = [
+  { id: 'oidc', label: 'Single sign-on' },
   { id: 'google', label: 'Google' },
   { id: 'github', label: 'GitHub' },
   { id: 'passkey', label: 'Passkey' },
@@ -29,7 +29,7 @@ export default function LinkedAccounts({ returnTo }: { returnTo: string }) {
     status === 'authenticated' ? '/api/me/identities' : null,
     fetcher,
   );
-  // `home` exists only where the server is configured for it
+  // `oidc` exists only where the server is configured for it, which also names it
   const { data: configured } = useSWR('next-auth-providers', () => getProviders());
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,8 +37,8 @@ export default function LinkedAccounts({ returnTo }: { returnTo: string }) {
   const linked = identities?.identities ?? [];
   const offered = ALL_PROVIDERS.filter(
     (provider) =>
-      provider.id !== 'home' || configured?.home || linked.some((identity) => identity.provider === 'home'),
-  );
+      provider.id !== 'oidc' || configured?.oidc || linked.some((identity) => identity.provider === 'oidc'),
+  ).map((provider) => (provider.id === 'oidc' ? { ...provider, label: configured?.oidc?.name ?? provider.label } : provider));
 
   async function link(provider: string) {
     if (provider !== 'passkey') {

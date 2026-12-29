@@ -65,32 +65,42 @@ describe('authOptions config', () => {
   });
 });
 
-describe('home provider', () => {
-  const homeProvider = () => {
+describe('oidc provider', () => {
+  const oidcProvider = () => {
     let providers: typeof authOptions.providers = [];
     jest.isolateModules(() => {
       providers = require('@/lib/auth-options').authOptions.providers;
     });
-    return providers.find((p) => p.id === 'home');
+    return providers.find((p) => p.id === 'oidc');
   };
   const settings = { OIDC_ISSUER: 'https://id.example.test', OIDC_CLIENT_ID: 'web', OIDC_CLIENT_SECRET: 'secret' };
 
   it('is offered when configured, checking PKCE and state, with the subject as the account id', () => {
     process.env = { ...process.env, ...settings };
 
-    expect(homeProvider()).toMatchObject({
+    expect(oidcProvider()).toMatchObject({
+      name: 'Single sign-on',
       wellKnown: 'https://id.example.test/.well-known/openid-configuration',
       idToken: true,
       checks: ['pkce', 'state'],
     });
-    const provider = homeProvider() as unknown as { profile: (p: object) => { id: string } };
+    const provider = oidcProvider() as unknown as { profile: (p: object) => { id: string } };
     expect(provider.profile({ sub: 'abc', email: 'me@example.test' }).id).toBe('abc');
+  });
+
+  it('takes its name from OIDC_NAME, and copes with a trailing slash on the issuer', () => {
+    process.env = { ...process.env, ...settings, OIDC_ISSUER: 'https://id.example.test/', OIDC_NAME: 'Example ID' };
+
+    expect(oidcProvider()).toMatchObject({
+      name: 'Example ID',
+      wellKnown: 'https://id.example.test/.well-known/openid-configuration',
+    });
   });
 
   it.each(Object.keys(settings))('is left out without %s', (missing) => {
     process.env = { ...process.env, ...settings, [missing]: '' };
 
-    expect(homeProvider()).toBeUndefined();
+    expect(oidcProvider()).toBeUndefined();
   });
 });
 
