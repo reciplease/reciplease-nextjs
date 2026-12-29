@@ -1,4 +1,5 @@
 import type { NextAuthOptions, Account, User } from 'next-auth';
+import type { OAuthConfig } from 'next-auth/providers/oauth';
 import GoogleProvider from 'next-auth/providers/google';
 import GithubProvider from 'next-auth/providers/github';
 import CredentialsProvider from 'next-auth/providers/credentials';
@@ -22,6 +23,7 @@ import type { components } from '@/types/generated/api';
 const REFRESH_MARGIN_FRACTION = 0.1;
 
 type ExchangeResponseBody = components['schemas']['ExchangeResponse'];
+type HomeProfile = { sub: string; email?: string };
 
 // On sign-in, we exchange the OAuth provider's identity for a Reciplease JWT,
 // which is what we forward to the backend as a bearer token from then on (the
@@ -194,8 +196,34 @@ async function authorizeGoogleCredential(credential: string): Promise<User | nul
   }
 }
 
+/**
+ * Sign-in against the household's own OpenID Connect server, offered only where it is
+ * configured. The id `home` is what the backend stores the identity under, so it must not
+ * change. For linking from Settings only so far: signing in with an unlinked identity would
+ * create a new, empty account, so it is not on the login page.
+ */
+function homeProviders(): OAuthConfig<HomeProfile>[] {
+  const { OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET } = process.env;
+  if (!OIDC_ISSUER || !OIDC_CLIENT_ID || !OIDC_CLIENT_SECRET) return [];
+  return [
+    {
+      id: 'home',
+      name: 'Home account',
+      type: 'oauth',
+      wellKnown: `${OIDC_ISSUER}/.well-known/openid-configuration`,
+      clientId: OIDC_CLIENT_ID,
+      clientSecret: OIDC_CLIENT_SECRET,
+      authorization: { params: { scope: 'openid email profile' } },
+      idToken: true,
+      checks: ['pkce', 'state'],
+      profile: (profile) => ({ id: profile.sub, email: profile.email }),
+    },
+  ];
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
+    ...homeProviders(),
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID ?? '',
       clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',

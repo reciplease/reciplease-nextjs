@@ -1,4 +1,4 @@
-import { useSession, signIn } from 'next-auth/react';
+import { useSession, signIn, getProviders } from 'next-auth/react';
 import { useState } from 'react';
 import useSWR from 'swr';
 import LoadingBox from '@/components/LoadingBox';
@@ -8,7 +8,8 @@ import type { components } from '@/types/generated/api';
 type LinkedIdentity = components['schemas']['LinkedIdentity'];
 type Identities = components['schemas']['Identities'];
 
-const ALL_PROVIDERS: { id: 'google' | 'github' | 'passkey'; label: string }[] = [
+const ALL_PROVIDERS: { id: 'home' | 'google' | 'github' | 'passkey'; label: string }[] = [
+  { id: 'home', label: 'Home account' },
   { id: 'google', label: 'Google' },
   { id: 'github', label: 'GitHub' },
   { id: 'passkey', label: 'Passkey' },
@@ -28,10 +29,16 @@ export default function LinkedAccounts({ returnTo }: { returnTo: string }) {
     status === 'authenticated' ? '/api/me/identities' : null,
     fetcher,
   );
+  // `home` exists only where the server is configured for it
+  const { data: configured } = useSWR('next-auth-providers', () => getProviders());
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const linked = identities?.identities ?? [];
+  const offered = ALL_PROVIDERS.filter(
+    (provider) =>
+      provider.id !== 'home' || configured?.home || linked.some((identity) => identity.provider === 'home'),
+  );
 
   async function link(provider: string) {
     if (provider !== 'passkey') {
@@ -93,7 +100,7 @@ export default function LinkedAccounts({ returnTo }: { returnTo: string }) {
         <LoadingBox label="Loading…" className="min-h-16" />
       ) : (
         <ul className="mt-3 flex flex-col gap-2">
-          {ALL_PROVIDERS.map((provider) => {
+          {offered.map((provider) => {
             const linkedIdentity = linked.find((identity) => identity.provider === provider.id);
             const isLinked = linkedIdentity !== undefined;
             const isOnlyMethod = isLinked && linked.length === 1;

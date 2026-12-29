@@ -5,7 +5,7 @@ import LinkedAccounts from '@/components/LinkedAccounts';
 
 jest.mock('next-auth/react');
 jest.mock('@/lib/passkey', () => ({ registerPasskey: jest.fn() }));
-const { useSession, signIn } = require('next-auth/react');
+const { useSession, signIn, getProviders } = require('next-auth/react');
 const { registerPasskey } = require('@/lib/passkey');
 
 global.fetch = jest.fn();
@@ -18,6 +18,7 @@ beforeEach(() => {
   (signIn as jest.Mock).mockReset();
   (registerPasskey as jest.Mock).mockReset();
   useSession.mockReturnValue({ status: 'authenticated', data: {} });
+  (getProviders as jest.Mock).mockReset().mockResolvedValue({});
 });
 
 function mockIdentities(identities: { provider: string; email: string | null }[]) {
@@ -32,6 +33,23 @@ describe('LinkedAccounts', () => {
     const linkGithub = await screen.findByRole('button', { name: 'Link GitHub' });
     fireEvent.click(linkGithub);
     expect(signIn).toHaveBeenCalledWith('github', { callbackUrl: '/settings/house' });
+  });
+
+  it('offers the home account only where the server is configured for it', async () => {
+    mockIdentities([{ provider: 'google', email: 'me@gmail.com' }]);
+    (getProviders as jest.Mock).mockResolvedValue({ home: { id: 'home' } });
+    renderFresh(<LinkedAccounts returnTo="/settings" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Link Home account' }));
+    expect(signIn).toHaveBeenCalledWith('home', { callbackUrl: '/settings' });
+  });
+
+  it('hides the home account where it is not configured', async () => {
+    mockIdentities([{ provider: 'google', email: 'me@gmail.com' }]);
+    renderFresh(<LinkedAccounts returnTo="/settings" />);
+
+    await screen.findByRole('button', { name: 'Link GitHub' });
+    expect(screen.queryByText('Home account')).not.toBeInTheDocument();
   });
 
   it('shows the email of each linked identity', async () => {
