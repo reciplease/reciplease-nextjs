@@ -1,4 +1,4 @@
-import { signIn } from 'next-auth/react';
+import { signIn, getProviders } from 'next-auth/react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Script from 'next/script';
@@ -72,6 +72,12 @@ export default function Login() {
     typeof router.query.callbackUrl === 'string' ? router.query.callbackUrl : '/recipes';
   const error = typeof router.query.error === 'string' ? router.query.error : undefined;
   const [gsiReady, setGsiReady] = useState(false);
+  // only there where the server has an OpenID Connect provider configured, which also names it
+  const [oidcName, setOidcName] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getProviders().then((providers) => setOidcName(providers?.oidc?.name ?? null));
+  }, []);
 
   useEffect(() => {
     const google = window.google;
@@ -126,8 +132,16 @@ export default function Login() {
             strategy='afterInteractive'
             onLoad={() => setGsiReady(true)}
           />
+          {oidcName && (
+            <button
+              className='mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-[#dadce0] bg-white px-4 py-3 text-[0.95rem] font-medium text-[#1f1f1f] transition hover:bg-[#f8f9fa] hover:shadow-[0_1px_3px_rgba(0,0,0,0.12)] dark:border-[#4a473f] dark:bg-[#35332e] dark:text-[#e8e6e1] dark:hover:bg-[#3d3b35]'
+              onClick={() => signIn('oidc', { callbackUrl })}
+            >
+              Sign in with {oidcName}
+            </button>
+          )}
           <button
-            className='mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-[#dadce0] bg-white px-4 py-3 text-[0.95rem] font-medium text-[#1f1f1f] transition hover:bg-[#f8f9fa] hover:shadow-[0_1px_3px_rgba(0,0,0,0.12)] dark:border-[#4a473f] dark:bg-[#35332e] dark:text-[#e8e6e1] dark:hover:bg-[#3d3b35]'
+            className='inline-flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-[#dadce0] bg-white px-4 py-3 text-[0.95rem] font-medium text-[#1f1f1f] transition hover:bg-[#f8f9fa] hover:shadow-[0_1px_3px_rgba(0,0,0,0.12)] dark:border-[#4a473f] dark:bg-[#35332e] dark:text-[#e8e6e1] dark:hover:bg-[#3d3b35]'
             onClick={handleGoogleClick}
           >
             <GoogleIcon />

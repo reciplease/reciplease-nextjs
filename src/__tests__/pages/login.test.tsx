@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { useEffect } from 'react';
 import Login from '@/pages/login';
 
-jest.mock('next-auth/react', () => ({ signIn: jest.fn() }));
+jest.mock('next-auth/react', () => ({ signIn: jest.fn(), getProviders: jest.fn().mockResolvedValue({}) }));
 jest.mock('next/router', () => ({ useRouter: jest.fn() }));
 // next/script's onLoad only fires once the browser actually loads the script — fire it
 // on mount instead so tests can exercise the post-GSI-load rendering path synchronously.
@@ -14,13 +14,25 @@ jest.mock('next/script', () => ({
   },
 }));
 
-const { signIn } = require('next-auth/react');
+const { signIn, getProviders } = require('next-auth/react');
 const useRouter = require('next/router').useRouter as jest.Mock;
 
 describe('Login page', () => {
   afterEach(() => {
     (signIn as jest.Mock).mockReset();
     delete (window as { google?: unknown }).google;
+  });
+
+  it('offers single sign-on first, under its configured name, where it is configured', async () => {
+    useRouter.mockReturnValue({ query: { callbackUrl: '/pantry' } });
+    (getProviders as jest.Mock).mockResolvedValueOnce({ oidc: { id: 'oidc', name: 'Example ID' } });
+
+    render(<Login />);
+
+    const button = await screen.findByRole('button', { name: 'Sign in with Example ID' });
+    expect(screen.getAllByRole('button')[0]).toBe(button);
+    fireEvent.click(button);
+    expect(signIn).toHaveBeenCalledWith('oidc', { callbackUrl: '/pantry' });
   });
 
   it('signs in with Google using the default callback url when none is provided', () => {

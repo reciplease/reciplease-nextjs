@@ -170,9 +170,8 @@ async function authorizeGoogleCredential(credential: string): Promise<User | nul
 
 /**
  * Sign-in against any OpenID Connect server, offered only where one is configured. The id
- * `oidc` is what the backend stores the identity under, so it must not change. For linking
- * from Settings only so far: signing in with an unlinked identity would create a new, empty
- * account, so it is not on the login page.
+ * `oidc` is what the backend stores the identity under, so it must not change. Signing in
+ * with an identity not yet linked (Settings > Sign-in methods) creates a new, empty account.
  */
 function oidcProviders(): OAuthConfig<OidcProfile>[] {
   const { OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_NAME } = process.env;
