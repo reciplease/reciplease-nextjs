@@ -1,0 +1,34 @@
+name: Local backend
+description: Builds the backend's main branch and runs it with an empty MongoDB on port 8080
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        java-version: 25
+        distribution: temurin
+    - uses: actions/cache@v6
+      with:
+        path: ~/.m2/repository
+        key: ${{ runner.os }}-maven-backend-${{ github.run_id }}
+        restore-keys: |
+          ${{ runner.os }}-maven-backend-
+    - shell: bash
+      run: |
+        git clone --depth 1 https://github.com/reciplease/reciplease.git "$RUNNER_TEMP/backend"
+        mvn -B -q -DskipTests -f "$RUNNER_TEMP/backend/pom.xml" package
+    - shell: bash
+      env:
+        SPRING_PROFILES_ACTIVE: cloud,prod
+        SPRING_MONGODB_URI: mongodb://127.0.0.1:27017/reciplease
+        SERVER_PORT: '8080'
+        RECIPLEASE_JWT_SIGNING_SECRET: ci-only-secret-for-a-throwaway-backend
+        RECIPLEASE_LLM_QUEUE_URL: http://127.0.0.1:9
+        RECIPLEASE_LLM_QUEUE_TOKEN: unused
+        RECIPLEASE_LLM_QUEUE_CALLBACK_URL: http://127.0.0.1:8080/api/llm/callback
+      run: |
+        docker run -d -p 127.0.0.1:27017:27017 mongo:9.0
+        nohup java -jar "$RUNNER_TEMP/backend/modules/dist/target/reciplease-dist.jar" > "$RUNNER_TEMP/backend.log" 2>&1 &
+        timeout 120 bash -c 'until curl -sf -o /dev/null http://localhost:8080/openapi; do sleep 2; done' ||
+          { cat "$RUNNER_TEMP/backend.log"; exit 1; }

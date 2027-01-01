@@ -3,10 +3,12 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * E2E tests run against a local Next.js dev server with:
  *   - NEXT_PUBLIC_AUTH_DISABLED=true  — bypasses Google sign-in gate
- *   - BACKEND_URL pointing at production — serves real recipe/inventory data
+ *   - BACKEND_URL pointing at a backend run locally (port 8080 unless set)
  *
  * Run: npx playwright test
  */
+const port = process.env.PORT ?? '3000';
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -24,7 +26,7 @@ export default defineConfig({
   },
 
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL: `http://localhost:${port}`,
     trace: 'on-first-retry',
   },
 
@@ -41,14 +43,15 @@ export default defineConfig({
 
   webServer: {
     command: 'npm run dev',
-    url: 'http://localhost:3000',
+    url: `http://localhost:${port}`,
     reuseExistingServer: true,
     env: {
-      BACKEND_URL: 'https://app.reciplease.org',
+      PORT: port,
+      BACKEND_URL: process.env.BACKEND_URL ?? 'http://localhost:8080',
       NEXT_PUBLIC_AUTH_DISABLED: 'true',
       // Required by next-auth even when auth is disabled
       NEXTAUTH_SECRET: 'playwright-local-secret',
-      NEXTAUTH_URL: 'http://localhost:3000',
+      NEXTAUTH_URL: `http://localhost:${port}`,
       GOOGLE_CLIENT_ID: 'not-used',
       GOOGLE_CLIENT_SECRET: 'not-used',
     },

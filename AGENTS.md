@@ -74,17 +74,17 @@ then a separate `e2e` job that installs Chromium and runs `yarn test:e2e`.
 ### Playwright specifics
 
 - `playwright.config.ts` boots the dev server itself
-  (`NEXT_PUBLIC_AUTH_DISABLED=true`, `BACKEND_URL=https://app.reciplease.org`)
+  (`NEXT_PUBLIC_AUTH_DISABLED=true`, `BACKEND_URL` defaulting to
+  `http://localhost:8080`; set `PORT` if 3000 is taken)
   — `NEXT_PUBLIC_AUTH_DISABLED` only bypasses the middleware/`AccessGate`
   redirect, it does **not** make `useSession()` report "authenticated". Any
   spec that needs an authenticated session must additionally mock
   `**/api/auth/session` with `page.route(...)` (see `e2e/house-settings.spec.ts`
   for the pattern).
-- Since `BACKEND_URL` points at the real production API, specs intercept
-  every BFF route they touch (`/api/inventory`, `/api/houses/*`, etc.) via
-  `page.route(...)` rather than letting requests reach prod — see any existing
-  spec for the pattern. Don't add a spec that lets a mutating call (POST/PATCH/
-  DELETE) fall through unmocked to `route.continue()`.
+- Never point the tests at production. Run the backend locally (the
+  `reciplease` repo's jar with a throwaway MongoDB; CI does this in
+  `.github/actions/local-backend`). Its database is empty, so specs intercept
+  the BFF routes they need data from via `page.route(...)`.
 - On Ubuntu 26.04/WSL2, `playwright install` itself can fail; if so, retry with
   `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 npx playwright install`.
 

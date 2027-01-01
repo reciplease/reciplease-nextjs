@@ -41,9 +41,6 @@ next-env.d.ts
 # generated API types
 /src/types/generated/
 
-# netlify
-.netlify
-
 package-lock.json
 
 test-results/
