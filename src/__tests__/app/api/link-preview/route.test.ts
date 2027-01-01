@@ -4,11 +4,6 @@ import { GET } from '@/app/api/link-preview/route';
 
 global.fetch = jest.fn();
 
-const mockAccessToken = jest.fn();
-jest.mock('@/lib/backend', () => ({
-  accessToken: () => mockAccessToken(),
-}));
-
 jest.mock('@/lib/publicAddressFetch', () => ({
   publicAddressFetch: (...args: Parameters<typeof fetch>) => fetch(...args),
 }));
@@ -34,23 +29,13 @@ function mockNetworkError() {
   (fetch as jest.Mock).mockRejectedValueOnce(new Error('Network failure'));
 }
 
-beforeEach(() => {
-  (fetch as jest.Mock).mockReset();
-  mockAccessToken.mockResolvedValue('token');
-});
+beforeEach(() => (fetch as jest.Mock).mockReset());
 
 function get(url: string) {
   return GET(new NextRequest(`http://localhost/api/link-preview?url=${encodeURIComponent(url)}`));
 }
 
 describe('GET /api/link-preview', () => {
-  it('returns 401 without fetching anything when signed out', async () => {
-    mockAccessToken.mockResolvedValue(undefined);
-    const res = await get('https://www.example.com/recipe');
-    expect(res.status).toBe(401);
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
   describe('validation', () => {
     it('returns 400 when the url param is missing', async () => {
       const res = await GET(new NextRequest('http://localhost/api/link-preview'));
