@@ -5,12 +5,17 @@ import {
   parseWebsitePreview,
   parseYoutubeOembed,
 } from '@/lib/link-preview';
+import { accessToken } from '@/lib/backend';
 import { publicAddressFetch } from '@/lib/publicAddressFetch';
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; Reciplease/1.0)';
 const FETCH_TIMEOUT_MS = 6000;
 
 export async function GET(req: NextRequest): Promise<Response> {
+  if (!(await accessToken())) {
+    return Response.json({ error: 'Sign in to preview links' }, { status: 401 });
+  }
+
   const rawUrl = req.nextUrl.searchParams.get('url');
   if (!rawUrl) {
     return Response.json({ error: 'url is required' }, { status: 400 });

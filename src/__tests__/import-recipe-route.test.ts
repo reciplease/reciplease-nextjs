@@ -27,6 +27,11 @@ const hellofreshBulletsHtml = fs.readFileSync(
 
 global.fetch = jest.fn();
 
+const mockAccessToken = jest.fn();
+jest.mock('@/lib/backend', () => ({
+  accessToken: () => mockAccessToken(),
+}));
+
 jest.mock('@/lib/publicAddressFetch', () => ({
   publicAddressFetch: (...args: Parameters<typeof fetch>) => fetch(...args),
 }));
@@ -43,7 +48,10 @@ function mockNetworkError() {
   (fetch as jest.Mock).mockRejectedValueOnce(new Error('Network failure'));
 }
 
-beforeEach(() => (fetch as jest.Mock).mockReset());
+beforeEach(() => {
+  (fetch as jest.Mock).mockReset();
+  mockAccessToken.mockResolvedValue('token');
+});
 
 function post(body: unknown) {
   return POST(
@@ -56,6 +64,13 @@ function post(body: unknown) {
 }
 
 describe('POST /api/import-recipe', () => {
+  it('returns 401 without fetching anything when signed out', async () => {
+    mockAccessToken.mockResolvedValue(undefined);
+    const res = await post({ url: 'https://www.bbcgoodfood.com/recipes/lemon-drizzle-cake' });
+    expect(res.status).toBe(401);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   describe('BBC Good Food (@graph-wrapped JSON-LD)', () => {
     it('returns the parsed recipe', async () => {
       mockHtml(bbcHtml);

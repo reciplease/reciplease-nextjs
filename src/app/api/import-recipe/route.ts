@@ -1,6 +1,7 @@
 import { type NextRequest } from 'next/server';
 import { extractJsonLdBlocks, extractRecipeFromJsonLd, parseImportedRecipe } from '@/lib/import-recipe';
 import { publicAddressFetch } from '@/lib/publicAddressFetch';
+import { accessToken } from '@/lib/backend';
 
 // Only allow fetching from known recipe sites to prevent SSRF.
 const ALLOWED_HOSTNAMES = new Set([
@@ -13,6 +14,10 @@ const ALLOWED_HOSTNAMES = new Set([
 ]);
 
 export async function POST(req: NextRequest): Promise<Response> {
+  if (!(await accessToken())) {
+    return Response.json({ error: 'Sign in to import recipes' }, { status: 401 });
+  }
+
   let url: string | undefined;
   try {
     ({ url } = await req.json());
