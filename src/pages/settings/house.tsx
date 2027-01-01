@@ -1,3 +1,4 @@
+import Avatar from '@/components/Avatar';
 import Metadata from '@/components/Metadata';
 import HouseSwitcher from '@/components/HouseSwitcher';
 import {
@@ -216,7 +217,10 @@ export default function HouseSettingsPage() {
           <ul className="mt-3 flex flex-col gap-2">
             {members?.map((member) => (
               <li key={member.userId} className="flex items-center justify-between gap-3">
-                <span>{member.handle ?? '(no handle set)'}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <Avatar src={member.picture} />
+                  <span>{member.handle ?? '(no handle set)'}</span>
+                </span>
                 <div className="flex items-center gap-2">
                   <RoleSelect
                     value={member.role}

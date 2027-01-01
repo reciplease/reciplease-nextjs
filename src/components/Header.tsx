@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Avatar from '@/components/Avatar';
 import Logo from '@/components/Logo';
 import { useActiveHouse, usePendingCapturedItemsCount } from '@/lib/houses';
 import { useRouter } from 'next/router';
@@ -137,8 +138,11 @@ export default function Header() {
   // up space for it.
   const authControls = authenticated && session ? (
     session.user?.handle && (
-      <span className="min-w-0 truncate text-[0.85rem] opacity-70">
-        {session.user.handle}
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Avatar src={session.user.image} />
+        <span className="min-w-0 truncate text-[0.85rem] opacity-70">
+          {session.user.handle}
+        </span>
       </span>
     )
   ) : (

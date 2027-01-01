@@ -146,6 +146,27 @@ describe('exchangeIdentity', () => {
     );
   });
 
+  it('passes the sign-in provider\'s picture to the backend and into the session', async () => {
+    const picture = 'https://id.example.test/me.png';
+    (fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({ token: 'rcpls-jwt', userId: 'user-1', handle: 'chef', picture }),
+    });
+
+    const token = await jwt!({
+      token: {} as JWT,
+      account: { provider: 'oidc', providerAccountId: 'abc' } as Account,
+      user: { id: 'abc', image: picture },
+    } as Parameters<NonNullable<typeof jwt>>[0]);
+    const signedIn = await session!({
+      session: { user: {}, expires: '' } as Session,
+      token,
+    } as Parameters<NonNullable<typeof session>>[0]);
+
+    expect(JSON.parse((fetch as jest.Mock).mock.calls[0][1].body)).toMatchObject({ picture });
+    expect((signedIn as Session).user?.image).toBe(picture);
+  });
+
   it('normalises a null handle to null', async () => {
     (fetch as jest.Mock).mockResolvedValue({
       ok: true,

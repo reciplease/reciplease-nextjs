@@ -23,7 +23,7 @@ import type { components } from '@/types/generated/api';
 const REFRESH_MARGIN_FRACTION = 0.1;
 
 type ExchangeResponseBody = components['schemas']['ExchangeResponse'];
-type OidcProfile = { sub: string; email?: string };
+type OidcProfile = { sub: string; email?: string; picture?: string };
 
 // On sign-in, we exchange the OAuth provider's identity for a Reciplease JWT,
 // which is what we forward to the backend as a bearer token from then on (the
@@ -60,6 +60,7 @@ export type ExchangeResult =
       refreshTokenExpiresAt: number | null;
       userId: string;
       handle: string | null;
+      picture?: string;
     }
   | { ok: false; error: string };
 
@@ -76,6 +77,7 @@ function toExchangeResult(body: ExchangeResponseBody): ExchangeResult {
     refreshTokenExpiresAt: body.refreshTokenExpiresAt ? Date.parse(body.refreshTokenExpiresAt) : null,
     userId: body.userId,
     handle: body.handle,
+    picture: body.picture ?? undefined,
   };
 }
 
@@ -83,6 +85,7 @@ export async function exchangeIdentity(
   account: Pick<Account, 'provider' | 'providerAccountId'>,
   linkToken: string | undefined,
   email: string | null | undefined,
+  picture?: string | null,
 ): Promise<ExchangeResult> {
   try {
     const response = await fetch(`${BACKEND_URL}/api/auth/exchange`, {
@@ -96,6 +99,7 @@ export async function exchangeIdentity(
         providerId: account.providerAccountId,
         linkToken,
         email,
+        picture: picture ?? undefined,
       }),
     });
 
@@ -162,6 +166,7 @@ async function authorizeGoogleCredential(credential: string): Promise<User | nul
       recipleaseRefreshToken: result.refreshToken ?? undefined,
       recipleaseRefreshTokenExpiresAt: result.refreshTokenExpiresAt ?? undefined,
       handle: result.handle,
+      image: result.picture,
     };
   } catch {
     return null;
@@ -187,7 +192,7 @@ function oidcProviders(): OAuthConfig<OidcProfile>[] {
       authorization: { params: { scope: 'openid email profile' } },
       idToken: true,
       checks: ['pkce', 'state'],
-      profile: (profile) => ({ id: profile.sub, email: profile.email }),
+      profile: (profile) => ({ id: profile.sub, email: profile.email, image: profile.picture }),
     },
   ];
 }
@@ -258,6 +263,7 @@ export const authOptions: NextAuthOptions = {
           token.recipleaseRefreshTokenExpiresAt = user.recipleaseRefreshTokenExpiresAt;
           token.userId = user.id;
           token.handle = user.handle ?? null;
+          token.picture = user.image ?? null;
           token.error = undefined;
         } else {
           token.error = 'ExchangeError';
@@ -268,7 +274,7 @@ export const authOptions: NextAuthOptions = {
         // existing account; otherwise it's a fresh login. `user` here is the
         // provider's profile for this handshake, not the previously-signed-in
         // user — its email identifies *this* linked account.
-        const result = await exchangeIdentity(account, await existingLinkToken(token), user?.email);
+        const result = await exchangeIdentity(account, await existingLinkToken(token), user?.email, user?.image);
         if (result.ok) {
           token.recipleaseToken = result.token;
           // null on the wire when this was a provider-linking exchange (linkToken was
@@ -280,6 +286,7 @@ export const authOptions: NextAuthOptions = {
           }
           token.userId = result.userId;
           token.handle = result.handle;
+          token.picture = result.picture ?? null;
           token.error = undefined;
         } else {
           token.error = result.error;
@@ -314,6 +321,7 @@ export const authOptions: NextAuthOptions = {
               token.recipleaseRefreshTokenExpiresAt = refreshed.refreshTokenExpiresAt ?? undefined;
               token.userId = refreshed.userId;
               token.handle = refreshed.handle;
+              token.picture = refreshed.picture ?? null;
               token.error = undefined;
             } else if (expired) {
               // Redemption failed and the old access token is already dead too — no
@@ -345,6 +353,7 @@ export const authOptions: NextAuthOptions = {
       session.error = token.error;
       if (session.user) {
         session.user.handle = token.handle ?? null;
+        session.user.image = token.picture ?? null;
       }
       return session;
     },

@@ -53,6 +53,15 @@ describe('Header', () => {
     expect(screen.getByText('cook')).toBeInTheDocument();
   });
 
+  it('shows the signed-in person\'s profile picture beside their handle', () => {
+    useSession.mockReturnValue({
+      data: { user: { handle: 'cook', image: 'https://id.example.test/cook.png' } },
+      status: 'authenticated',
+    });
+    const { container } = render(<Header />);
+    expect(container.querySelector('img[src="https://id.example.test/cook.png"]')).not.toBeNull();
+  });
+
   it('hides the nav even though status is authenticated, when session.error flags a dead token', () => {
     // Regression: the cookie can still decode as "authenticated" for up to 30 days
     // after the embedded Reciplease JWT itself has expired — session.error is what
